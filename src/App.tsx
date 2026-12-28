@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { ArrowRight, Search, ShieldCheck, Store, Smartphone, ShoppingBag, UserRound, LogOut, X } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
+import SellerDashboard from "./components/SellerDashboard";
 
-type Listing = { id: string; title: string; description: string; price_xof: number; created_at: string };
+type Listing = { id: string; title: string; description: string; price_xof: number; created_at: string; images: string[] };
 type AuthMode = "signin" | "signup";
 
 export default function App() {
@@ -12,6 +13,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [sellerOpen, setSellerOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -35,7 +37,22 @@ export default function App() {
       const { data, error: queryError } = await supabase.from("listings").select("id,title,description,price_xof,created_at").eq("status", "published").order("created_at", { ascending: false }).limit(24);
       if (!active) return;
       if (queryError) setError("Impossible de charger les annonces pour le moment.");
-      else setListings((data ?? []) as Listing[]);
+      else {
+        const rows = data ?? [];
+        const ids = rows.map(row => row.id);
+        let imageMap = new Map<string, string[]>();
+        if (ids.length) {
+          const { data: imageRows } = await supabase.from("listing_images").select("listing_id,storage_path").in("listing_id", ids).order("position", { ascending: true });
+          const signed = await Promise.all((imageRows ?? []).map(async image => {
+            const { data: signedData } = await supabase!.storage.from("listing-images").createSignedUrl(image.storage_path, 3600);
+            return { listing_id: image.listing_id, url: signedData?.signedUrl ?? "" };
+          }));
+          imageMap = new Map<string, string[]>();
+          for (const image of signed) imageMap.set(image.listing_id, [...(imageMap.get(image.listing_id) ?? []), image.url].filter(Boolean));
+        }
+        if (!active) return;
+        setListings(rows.map(row => ({ ...row, price_xof: Number(row.price_xof), images: imageMap.get(row.id) ?? [] })) as Listing[]);
+      }
       setLoading(false);
     }
     void load();
@@ -72,12 +89,14 @@ export default function App() {
     else setAuthMessage("Vous êtes déconnecté.");
   }
 
+  if (sellerOpen && user) return <SellerDashboard user={user} onBack={() => setSellerOpen(false)} />;
+
   return <main>
     <header className="topbar">
       <a className="brand" href="/" aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
       <div className="account-actions">
-        {user ? <><span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
+        {user ? <><span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span><button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}>Espace vendeur <Store size={15}/></button><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
     {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
@@ -97,7 +116,7 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><span className="section-note"><Search size={16}/> Explorez les offres locales</span></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon"><Store size={26}/></div><div><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b></div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon">{item.images[0] ? <img src={item.images[0]} alt={item.title}/> : <Store size={26}/>}</div><div><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b></div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
