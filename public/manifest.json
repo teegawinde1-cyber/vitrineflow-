@@ -1,0 +1,10 @@
+{
+  "name": "VitrineFlow",
+  "short_name": "VitrineFlow",
+  "description": "Marketplace de produits et services au Burkina Faso",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8fb",
+  "theme_color": "#172033",
+  "icons": []
+}
