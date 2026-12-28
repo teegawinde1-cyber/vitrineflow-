@@ -6,14 +6,16 @@ import SellerOrdersPanel from "./SellerOrdersPanel";
 
 type ListingStatus = "draft" | "published" | "archived";
 type ListingImage = { id: string; storage_path: string; url: string };
+type ListingVideo = { id: string; storage_path: string; url: string; duration_seconds: number };
 type SellerListing = {
   id: string; title: string; description: string; price_xof: number;
-  status: ListingStatus; created_at: string; images: ListingImage[];
+  status: ListingStatus; created_at: string; images: ListingImage[]; video: ListingVideo | null;
 };
 
 const formatPrice = (value: number) => new Intl.NumberFormat("fr-FR").format(value);
 const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxFileSize = 5 * 1024 * 1024;
+const maxVideoSize = 25 * 1024 * 1024;
 
 export default function SellerDashboard({ user, onBack }: { user: User; onBack: () => void }) {
   const [listings, setListings] = useState<SellerListing[]>([]);
@@ -26,6 +28,8 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
   const [existingPhotoCount, setExistingPhotoCount] = useState(0);
   const [showForm, setShowForm] = useState(false);
 
@@ -74,12 +78,12 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
 
   function resetForm() {
     setEditing(null); setTitle(""); setDescription(""); setPrice("");
-    setPhotos([]); setExistingPhotoCount(0); setShowForm(false);
+    setPhotos([]); setVideoFile(null); setVideoDuration(null); setExistingPhotoCount(0); setShowForm(false);
   }
 
   function beginEdit(item: SellerListing) {
     setEditing(item.id); setTitle(item.title); setDescription(item.description);
-    setPrice(String(item.price_xof)); setPhotos([]); setExistingPhotoCount(item.images.length); setShowForm(true);
+    setPrice(String(item.price_xof)); setPhotos([]); setVideoFile(null); setVideoDuration(null); setExistingPhotoCount(item.images.length); setShowForm(true);
     setError(""); setMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -101,7 +105,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
     setPhotos(current => [...current, ...selected]);
   }
 
-  async function uploadPhotos(listingId: string) {
+  async function selectVideo(file: File | null) {\n    setVideoFile(null); setVideoDuration(null);\n    if (!file) return;\n    if (!["video/mp4", "video/webm"].includes(file.type) || file.size > maxVideoSize) {\n      setError("Formats acceptés : MP4 ou WebM. Taille maximale : 25 Mo.");\n      return;\n    }\n    const url = URL.createObjectURL(file);\n    try {\n      const duration = await new Promise<number>((resolve, reject) => {\n        const element = document.createElement("video");\n        element.preload = "metadata";\n        element.onloadedmetadata = () => resolve(element.duration);\n        element.onerror = () => reject(new Error("Impossible de lire cette vidéo."));\n        element.src = url;\n      });\n      if (!Number.isFinite(duration) || duration <= 0 || duration > 30) {\n        setError("La vidéo doit durer 30 secondes maximum.");\n        return;\n      }\n      setError(""); setVideoFile(file); setVideoDuration(duration);\n    } catch {\n      setError("Impossible de vérifier la durée de cette vidéo. Essayez un fichier MP4 ou WebM.");\n    } finally { URL.revokeObjectURL(url); }\n  }\n\n  async function uploadVideo(listingId: string) {\n    if (!supabase || !videoFile || videoDuration === null) return;\n    const extension = videoFile.type === "video/mp4" ? "mp4" : "webm";\n    const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;\n    const { error: uploadError } = await supabase.storage.from("listing-videos").upload(path, videoFile, {\n      contentType: videoFile.type, cacheControl: "3600", upsert: false\n    });\n    if (uploadError) throw uploadError;\n    const { error: rowError } = await supabase.from("listing_videos").insert({\n      listing_id: listingId, owner_id: user.id, storage_path: path, duration_seconds: Number(videoDuration.toFixed(2))\n    });\n    if (rowError) {\n      await supabase.storage.from("listing-videos").remove([path]);\n      throw rowError;\n    }\n  }\n\n  async function uploadPhotos(listingId: string) {
     if (!supabase || photos.length === 0) return;
     const uploadedPaths: string[] = [];
     try {
@@ -230,7 +234,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
           <label>Titre de l'annonce<input required minLength={2} maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="Ex. Téléphone Samsung Galaxy"/></label>
           <label>Description<textarea maxLength={10000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Décrivez le produit ou service…"/></label>
           <label>Prix en FCFA<input required type="number" min="0" step="1" inputMode="numeric" value={price} onChange={event => setPrice(event.target.value)} placeholder="Ex. 75000"/></label>
-          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={existingPhotoCount + photos.length >= 6}/><span>{existingPhotoCount + photos.length}/6 photo(s) au total{existingPhotoCount > 0 ? ` · ${existingPhotoCount} déjà enregistrée(s)` : ""}</span></div>
+          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={existingPhotoCount + photos.length >= 6}/><span>{existingPhotoCount + photos.length}/6 photo(s) au total{existingPhotoCount > 0 ? ` · ${existingPhotoCount} déjà enregistrée(s)` : ""}</span></div>\n          <div className="photo-picker video-picker"><label htmlFor="listing-video"><Camera size={19}/> Ajouter une vidéo</label><input id="listing-video" type="file" accept="video/mp4,video/webm" onChange={event => void selectVideo(event.target.files?.[0] ?? null)} disabled={Boolean(listings.find(item => item.id === editing)?.video)}/><span>{listings.find(item => item.id === editing)?.video ? "Une vidéo est déjà enregistrée pour cette annonce." : videoFile && videoDuration !== null ? `${videoFile.name} · ${videoDuration.toFixed(1)} s` : "MP4 ou WebM · 30 secondes maximum · 25 Mo maximum"}</span></div>
           {photos.length > 0 && <ul className="selected-photos">{photos.map((file, index) => <li key={`${file.name}-${index}`}><Camera size={14}/>{file.name}</li>)}</ul>}
           <div className="seller-form-actions"><button className="seller-save" type="button" onClick={() => submitListing(false)} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : null} Enregistrer en brouillon</button><button className="primary" type="button" disabled={busy} onClick={() => submitListing(true)}><Send size={16}/> Publier maintenant</button></div>
         </form>
@@ -239,7 +243,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       {loading ? <div className="seller-empty"><LoaderCircle className="spin" size={22}/> Chargement de vos annonces…</div> : listings.length === 0 ? <div className="seller-empty"><ImagePlus size={30}/><b>Votre vitrine est encore vide</b><span>Créez votre première annonce pour commencer à vendre.</span></div> : <div className="seller-list">
         {listings.map(item => <article className="seller-item" key={item.id}>
           <div className="seller-thumb">{item.images[0]?.url ? <img src={item.images[0].url} alt={item.title}/> : <Camera size={25}/>}</div>
-          <div className="seller-item-main"><div className="seller-item-title"><h3>{item.title}</h3><span className={`status-pill ${item.status}`}>{item.status === "published" ? "Publiée" : item.status === "draft" ? "Brouillon" : "Archivée"}</span></div><p>{item.description || "Aucune description."}</p><b>{formatPrice(item.price_xof)} FCFA</b><small>{item.images.length} photo(s)</small></div>
+          <div className="seller-item-main"><div className="seller-item-title"><h3>{item.title}</h3><span className={`status-pill ${item.status}`}>{item.status === "published" ? "Publiée" : item.status === "draft" ? "Brouillon" : "Archivée"}</span></div><p>{item.description || "Aucune description."}</p><b>{formatPrice(item.price_xof)} FCFA</b><small>{item.images.length} photo(s){item.video ? ` · vidéo ${item.video.duration_seconds.toFixed(1)} s` : ""}</small></div>
           <div className="seller-item-actions"><button type="button" onClick={() => beginEdit(item)} disabled={busy}><Pencil size={15}/> Modifier</button>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><Send size={15}/> Publier</button>}{item.status === "published" && <button type="button" onClick={() => void changeStatus(item, "archived")} disabled={busy}><Archive size={15}/> Archiver</button>}{item.status === "archived" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><CheckCircle2 size={15}/> Republier</button>}{item.status === "draft" && <button className="danger-action" type="button" onClick={() => void deleteDraft(item)} disabled={busy}><Trash2 size={15}/> Supprimer</button>}</div>
         </article>)}
       </div>}
