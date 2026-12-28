@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { ArrowLeft, Archive, Camera, CheckCircle2, ImagePlus, LoaderCircle, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import SellerOrdersPanel from "./SellerOrdersPanel";
 
 type ListingStatus = "draft" | "published" | "archived";
 type ListingImage = { id: string; storage_path: string; url: string };
@@ -209,6 +210,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
         <div><span className="eyebrow">VOTRE ACTIVITÉ</span><h1>Mes annonces</h1><p>Créez et gérez votre vitrine en quelques instants.</p></div>
         <button className="primary" type="button" onClick={() => { resetForm(); setShowForm(true); setError(""); setMessage(""); }}><Plus size={18}/> Nouvelle annonce</button>
       </div>
+      <SellerOrdersPanel sellerId={user.id} />
       <div className="seller-stats">
         <div><span>Annonces au total</span><b>{listings.length}</b></div>
         <div><span>Publiées</span><b>{publishedCount}</b></div>
