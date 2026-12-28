@@ -1,30 +1,38 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, Search, ShieldCheck, Store, Smartphone, ShoppingBag } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import type { User } from "@supabase/supabase-js";
+import { ArrowRight, Search, ShieldCheck, Store, Smartphone, ShoppingBag, UserRound, LogOut, X } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 
-type Listing = {
-  id: string;
-  title: string;
-  description: string;
-  price_xof: number;
-  created_at: string;
-};
+type Listing = { id: string; title: string; description: string; price_xof: number; created_at: string };
+type AuthMode = "signin" | "signup";
 
 export default function App() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>("signin");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+  const [authError, setAuthError] = useState("");
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => { if (active) setUser(data.session?.user ?? null); });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, []);
 
   useEffect(() => {
     let active = true;
     async function load() {
       if (!supabase) { setLoading(false); return; }
-      const { data, error: queryError } = await supabase
-        .from("listings")
-        .select("id,title,description,price_xof,created_at")
-        .eq("status", "published")
-        .order("created_at", { ascending: false })
-        .limit(24);
+      const { data, error: queryError } = await supabase.from("listings").select("id,title,description,price_xof,created_at").eq("status", "published").order("created_at", { ascending: false }).limit(24);
       if (!active) return;
       if (queryError) setError("Impossible de charger les annonces pour le moment.");
       else setListings((data ?? []) as Listing[]);
@@ -34,12 +42,46 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
+  function openAuth(mode: AuthMode) { setAuthMode(mode); setAuthMessage(""); setAuthError(""); setAuthOpen(true); }
+
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setAuthBusy(true); setAuthError(""); setAuthMessage("");
+    try {
+      if (authMode === "signup") {
+        const { data, error: signUpError } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() } } });
+        if (signUpError) throw signUpError;
+        if (data.session) { setAuthMessage("Votre compte est créé et vous êtes connecté."); setAuthOpen(false); }
+        else setAuthMessage("Compte créé. Consultez votre boîte mail pour confirmer votre adresse avant de vous connecter.");
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (signInError) throw signInError;
+        setAuthOpen(false);
+      }
+      setPassword("");
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : "Une erreur est survenue. Réessayez.");
+    } finally { setAuthBusy(false); }
+  }
+
+  async function signOut() {
+    if (!supabase) return;
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) setAuthError("La déconnexion a échoué. Réessayez.");
+    else setAuthMessage("Vous êtes déconnecté.");
+  }
+
   return <main>
     <header className="topbar">
       <a className="brand" href="/" aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
-      <a className="nav-cta" href="#annonces">Découvrir <ArrowRight size={16}/></a>
+      <div className="account-actions">
+        {user ? <><span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
+      </div>
     </header>
+    {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
+    {authError && !authOpen && <div className="auth-toast error" role="alert">{authError}</div>}
     <section className="hero">
       <div className="hero-copy">
         <span className="eyebrow"><span className="live-dot"/> LE MARCHÉ LOCAL, EN TOUTE CONFIANCE</span>
@@ -48,26 +90,33 @@ export default function App() {
         <a className="primary" href="#annonces">Explorer les annonces <ArrowRight size={18}/></a>
         <div className="trustline"><ShieldCheck size={17}/> Des comptes et des transactions protégés</div>
       </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="orb orb-one"/><div className="orb orb-two"/>
-        <div className="floating-card"><ShoppingBag size={22}/><b>Le commerce local</b><small>Plus proche. Plus simple.</small></div>
-        <div className="floating-phone"><Smartphone size={34}/><span>VitrineFlow</span><b>+226</b></div>
-      </div>
+      <div className="hero-art" aria-hidden="true"><div className="orb orb-one"/><div className="orb orb-two"/><div className="floating-card"><ShoppingBag size={22}/><b>Le commerce local</b><small>Plus proche. Plus simple.</small></div><div className="floating-phone"><Smartphone size={34}/><span>VitrineFlow</span><b>+226</b></div></div>
     </section>
-    <section className="stats">
-      <div><b>100%</b><span>pensé pour le marché local</span></div>
-      <div><b>FCFA</b><span>des prix clairs, sans conversion</span></div>
-      <div><b>24/7</b><span>votre vitrine accessible en ligne</span></div>
-    </section>
+    <section className="stats"><div><b>100%</b><span>pensé pour le marché local</span></div><div><b>FCFA</b><span>des prix clairs, sans conversion</span></div><div><b>24/7</b><span>votre vitrine accessible en ligne</span></div></section>
     <section className="listings-section" id="annonces">
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><span className="section-note"><Search size={16}/> Explorez les offres locales</span></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">
-        {listings.map(item => <article className="listing" key={item.id}><div className="listing-icon"><Store size={26}/></div><div><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b></div></article>)}
-      </div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon"><Store size={26}/></div><div><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b></div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
+    {authOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
+      <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <button className="modal-close" type="button" aria-label="Fermer" onClick={() => setAuthOpen(false)}><X size={20}/></button>
+        <span className="eyebrow">VITRINEFLOW</span><h2 id="auth-title">{authMode === "signup" ? "Créer votre compte" : "Ravi de vous revoir"}</h2>
+        <p>{authMode === "signup" ? "Rejoignez la marketplace locale." : "Connectez-vous pour retrouver votre espace."}</p>
+        <form onSubmit={submitAuth}>
+          {authMode === "signup" && <label>Nom affiché<input autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Votre nom"/></label>}
+          <label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nom@exemple.com"/></label>
+          <label>Mot de passe<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="8 caractères minimum"/></label>
+          {authError && <div className="form-error" role="alert">{authError}</div>}
+          {authMessage && <div className="form-success" role="status">{authMessage}</div>}
+          <button className="primary auth-submit" type="submit" disabled={authBusy || !isSupabaseConfigured}>{authBusy ? "Patientez…" : authMode === "signup" ? "Créer mon compte" : "Me connecter"} <ArrowRight size={17}/></button>
+        </form>
+        {!isSupabaseConfigured && <div className="form-error">Supabase n'est pas encore configuré sur cet environnement.</div>}
+        <div className="auth-switch">{authMode === "signup" ? "Vous avez déjà un compte ?" : "Pas encore de compte ?"} <button type="button" onClick={() => { setAuthMode(authMode === "signup" ? "signin" : "signup"); setAuthError(""); setAuthMessage(""); }}>{authMode === "signup" ? "Se connecter" : "Créer un compte"}</button></div>
+      </section>
+    </div>}
   </main>;
 }
