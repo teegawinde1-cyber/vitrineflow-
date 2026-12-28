@@ -1,0 +1,68 @@
+import { useEffect, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { ArrowLeft, ClipboardList, Clock3, LoaderCircle, PackageCheck } from "lucide-react";
+import { supabase } from "../lib/supabase";
+
+type CustomerOrder = {
+  id: string;
+  listing_id: string;
+  amount_xof: number;
+  status: "pending" | "paid" | "cancelled" | "refunded";
+  created_at: string;
+  listings: { title: string; description: string } | null;
+};
+
+const formatPrice = (value: number) => new Intl.NumberFormat("fr-FR").format(value);
+
+export default function CustomerDashboard({ user, onBack }: { user: User; onBack: () => void }) {
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadOrders() {
+      if (!supabase) { setLoading(false); return; }
+      const { data, error: queryError } = await supabase
+        .from("orders")
+        .select("id,listing_id,amount_xof,status,created_at,listings(title,description)")
+        .eq("buyer_id", user.id)
+        .order("created_at", { ascending: false });
+      if (!active) return;
+      if (queryError) setError("Impossible de charger vos commandes.");
+      else setOrders((data ?? []).map(row => ({
+        ...row, amount_xof: Number(row.amount_xof),
+        status: row.status as CustomerOrder["status"],
+        listings: Array.isArray(row.listings) ? row.listings[0] ?? null : row.listings
+      })) as CustomerOrder[]);
+      setLoading(false);
+    }
+    void loadOrders();
+    return () => { active = false; };
+  }, [user.id]);
+
+  const statusLabel: Record<CustomerOrder["status"], string> = {
+    pending: "En attente", paid: "Payée", cancelled: "Annulée", refunded: "Remboursée"
+  };
+
+  return <main className="seller-page">
+    <header className="seller-topbar">
+      <button className="seller-back" type="button" onClick={onBack}><ArrowLeft size={17}/> Retour à la vitrine</button>
+      <span className="seller-brand">VitrineFlow <small>ESPACE CLIENT</small></span>
+      <span className="seller-email">{user.email}</span>
+    </header>
+    <section className="seller-content">
+      <div className="seller-heading">
+        <div><span className="eyebrow">VOTRE ESPACE</span><h1>Mes commandes</h1><p>Retrouvez ici les demandes envoyées aux vendeurs.</p></div>
+      </div>
+      <div className="customer-payment-note"><Clock3 size={18}/><div><b>Paiement en préparation</b><span>Vos commandes sont enregistrées en attente. Aucun paiement n'est prélevé ni confirmé tant que l'intégration officielle du fournisseur n'est pas activée.</span></div></div>
+      {error && <div className="seller-error" role="alert">{error}</div>}
+      {loading ? <div className="seller-empty"><LoaderCircle className="spin" size={22}/> Chargement de vos commandes…</div> : orders.length === 0 ? <div className="seller-empty"><ClipboardList size={30}/><b>Vous n'avez pas encore de commande</b><span>Les commandes passées depuis les annonces apparaîtront ici.</span></div> : <div className="seller-list">
+        {orders.map(order => <article className="seller-item" key={order.id}>
+          <div className="seller-thumb"><PackageCheck size={25}/></div>
+          <div className="seller-item-main"><div className="seller-item-title"><h3>{order.listings?.title ?? "Annonce indisponible"}</h3><span className={`status-pill ${order.status === "paid" ? "published" : order.status === "pending" ? "draft" : "archived"}`}>{statusLabel[order.status]}</span></div><p>{order.listings?.description ?? "Les détails de cette annonce ne sont plus disponibles."}</p><b>{formatPrice(order.amount_xof)} FCFA</b><small>Commande du {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(order.created_at))}</small></div>
+        </article>)}
+      </div>}
+    </section>
+  </main>;
+}
