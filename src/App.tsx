@@ -5,7 +5,7 @@ import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import SellerDashboard from "./components/SellerDashboard";
 import CustomerDashboard from "./components/CustomerDashboard";
 
-type Listing = { id: string; owner_id: string; title: string; description: string; price_xof: number; created_at: string; images: string[] };
+type Listing = { id: string; owner_id: string; title: string; description: string; price_xof: number; created_at: string; images: string[]; video_url: string | null };
 type AuthMode = "signin" | "signup";
 
 export default function App() {
@@ -55,8 +55,20 @@ export default function App() {
           imageMap = new Map<string, string[]>();
           for (const image of signed) imageMap.set(image.listing_id, [...(imageMap.get(image.listing_id) ?? []), image.url].filter(Boolean));
         }
+        const { data: videoRows } = ids.length ? await supabase
+          .from("listing_videos")
+          .select("listing_id,storage_path")
+          .in("listing_id", ids) : { data: [] };
+        const signedVideos = await Promise.all((videoRows ?? []).map(async video => {
+          const { data: signedData } = await supabase!.storage.from("listing-videos").createSignedUrl(video.storage_path, 3600);
+          return { listing_id: video.listing_id, url: signedData?.signedUrl ?? "" };
+        }));
+        const videoMap = new Map(signedVideos.map(video => [video.listing_id, video.url]));
         if (!active) return;
-        setListings(rows.map(row => ({ ...row, price_xof: Number(row.price_xof), images: imageMap.get(row.id) ?? [] })) as Listing[]);
+        setListings(rows.map(row => ({
+          ...row, price_xof: Number(row.price_xof), images: imageMap.get(row.id) ?? [],
+          video_url: videoMap.get(row.id) || null
+        })) as Listing[]);
       }
       setLoading(false);
     }
@@ -142,7 +154,7 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><span className="section-note"><Search size={16}/> Explorez les offres locales</span></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon">{item.images[0] ? <img src={item.images[0]} alt={item.title}/> : <Store size={26}/>}</div><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon">{item.images[0] ? <img src={item.images[0]} alt={item.title}/> : <Store size={26}/>}</div>{item.video_url && <video className="listing-video" src={item.video_url} controls preload="metadata" playsInline aria-label={`Vidéo de ${item.title}`}/ >}<div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
