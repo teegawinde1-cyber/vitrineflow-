@@ -18,6 +18,7 @@ export default function App() {
   const [customerOpen, setCustomerOpen] = useState(false);
   const [orderMessage, setOrderMessage] = useState("");
   const [orderError, setOrderError] = useState("");
+  const [orderingId, setOrderingId] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -91,13 +92,17 @@ export default function App() {
     if (item.owner_id === user.id || item.price_xof <= 0) return;
     const confirmed = window.confirm("Créer une commande pour « " + item.title + " » au prix de " + new Intl.NumberFormat("fr-FR").format(item.price_xof) + " FCFA ?\n\nLa commande sera enregistrée en attente. Aucun paiement ne sera prélevé pour le moment.");
     if (!confirmed) return;
-    setOrderError(""); setOrderMessage("");
-    const { error: insertError } = await supabase.from("orders").insert({
-      listing_id: item.id, buyer_id: user.id, seller_id: item.owner_id,
-      amount_xof: item.price_xof, currency: "XOF", status: "pending"
-    });
-    if (insertError) setOrderError("Impossible de créer la commande. Vérifiez la disponibilité de cette annonce.");
-    else setOrderMessage("Votre commande est enregistrée. Elle apparaît dans votre espace client, en attente de paiement.");
+    setOrderError(""); setOrderMessage(""); setOrderingId(item.id);
+    try {
+      const { error: insertError } = await supabase.from("orders").insert({
+        listing_id: item.id, buyer_id: user.id, seller_id: item.owner_id,
+        amount_xof: item.price_xof, currency: "XOF", status: "pending"
+      });
+      if (insertError) setOrderError("Impossible de créer la commande. Vérifiez la disponibilité de cette annonce.");
+      else setOrderMessage("Votre commande est enregistrée. Elle apparaît dans votre espace client, en attente de paiement.");
+    } catch {
+      setOrderError("Connexion interrompue. Vérifiez votre espace client avant de réessayer.");
+    } finally { setOrderingId(null); }
   }
 
   async function signOut() {
@@ -137,7 +142,7 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><span className="section-note"><Search size={16}/> Explorez les offres locales</span></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon">{item.images[0] ? <img src={item.images[0]} alt={item.title}/> : <Store size={26}/>}</div><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)}>{user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon">{item.images[0] ? <img src={item.images[0]} alt={item.title}/> : <Store size={26}/>}</div><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
