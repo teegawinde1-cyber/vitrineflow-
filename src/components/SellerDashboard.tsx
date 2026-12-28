@@ -26,6 +26,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
+  const [existingPhotoCount, setExistingPhotoCount] = useState(0);
   const [showForm, setShowForm] = useState(false);
 
   async function loadListings() {
@@ -73,12 +74,12 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
 
   function resetForm() {
     setEditing(null); setTitle(""); setDescription(""); setPrice("");
-    setPhotos([]); setShowForm(false);
+    setPhotos([]); setExistingPhotoCount(0); setShowForm(false);
   }
 
   function beginEdit(item: SellerListing) {
     setEditing(item.id); setTitle(item.title); setDescription(item.description);
-    setPrice(String(item.price_xof)); setPhotos([]); setShowForm(true);
+    setPrice(String(item.price_xof)); setPhotos([]); setExistingPhotoCount(item.images.length); setShowForm(true);
     setError(""); setMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -86,13 +87,18 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
   function selectPhotos(files: FileList | null) {
     if (!files) return;
     const selected = Array.from(files);
+    const remaining = Math.max(0, 6 - existingPhotoCount - photos.length);
+    if (selected.length > remaining) {
+      setError(`Cette annonce peut contenir 6 photos au maximum. Il reste ${remaining} emplacement(s).`);
+      return;
+    }
     const invalid = selected.find(file => !allowedTypes.includes(file.type) || file.size > maxFileSize);
     if (invalid) {
       setError("Formats acceptés : JPG, PNG ou WebP. Taille maximale : 5 Mo par photo.");
       return;
     }
     setError("");
-    setPhotos(current => [...current, ...selected].slice(0, 6));
+    setPhotos(current => [...current, ...selected]);
   }
 
   async function uploadPhotos(listingId: string) {
@@ -109,7 +115,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
         if (uploadError) throw uploadError;
         uploadedPaths.push(path);
         const { error: rowError } = await supabase.from("listing_images").insert({
-          listing_id: listingId, owner_id: user.id, storage_path: path, position: index
+          listing_id: listingId, owner_id: user.id, storage_path: path, position: existingPhotoCount + index
         });
         if (rowError) throw rowError;
       }
@@ -224,7 +230,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
           <label>Titre de l'annonce<input required minLength={2} maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="Ex. Téléphone Samsung Galaxy"/></label>
           <label>Description<textarea maxLength={10000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Décrivez le produit ou service…"/></label>
           <label>Prix en FCFA<input required type="number" min="0" step="1" inputMode="numeric" value={price} onChange={event => setPrice(event.target.value)} placeholder="Ex. 75000"/></label>
-          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={photos.length >= 6}/><span>{photos.length}/6 photo(s) sélectionnée(s)</span></div>
+          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={existingPhotoCount + photos.length >= 6}/><span>{existingPhotoCount + photos.length}/6 photo(s) au total{existingPhotoCount > 0 ? ` · ${existingPhotoCount} déjà enregistrée(s)` : ""}</span></div>
           {photos.length > 0 && <ul className="selected-photos">{photos.map((file, index) => <li key={`${file.name}-${index}`}><Camera size={14}/>{file.name}</li>)}</ul>}
           <div className="seller-form-actions"><button className="seller-save" type="button" onClick={() => submitListing(false)} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : null} Enregistrer en brouillon</button><button className="primary" type="button" disabled={busy} onClick={() => submitListing(true)}><Send size={16}/> Publier maintenant</button></div>
         </form>
