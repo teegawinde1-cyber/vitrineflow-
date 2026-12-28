@@ -66,10 +66,21 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
         imagesByListing.set(image.listing_id, current);
       }
     }
+    const { data: videoRows } = ids.length ? await supabase
+      .from("listing_videos")
+      .select("id,listing_id,storage_path,duration_seconds")
+      .in("listing_id", ids) : { data: [] };
+    const signedVideos = await Promise.all((videoRows ?? []).map(async video => {
+      const { data: signedData } = await supabase!.storage.from("listing-videos").createSignedUrl(video.storage_path, 3600);
+      return { ...video, url: signedData?.signedUrl ?? "" };
+    }));
+    const videosByListing = new Map(signedVideos.map(video => [video.listing_id, {
+      id: video.id, storage_path: video.storage_path, url: video.url, duration_seconds: Number(video.duration_seconds)
+    }]));
     setListings(rows.map(row => ({
       id: row.id, title: row.title, description: row.description,
       price_xof: Number(row.price_xof), status: row.status as ListingStatus,
-      created_at: row.created_at, images: imagesByListing.get(row.id) ?? []
+      created_at: row.created_at, images: imagesByListing.get(row.id) ?? [], video: videosByListing.get(row.id) ?? null
     })));
     setLoading(false);
   }
@@ -105,7 +116,50 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
     setPhotos(current => [...current, ...selected]);
   }
 
-  async function selectVideo(file: File | null) {\n    setVideoFile(null); setVideoDuration(null);\n    if (!file) return;\n    if (!["video/mp4", "video/webm"].includes(file.type) || file.size > maxVideoSize) {\n      setError("Formats acceptés : MP4 ou WebM. Taille maximale : 25 Mo.");\n      return;\n    }\n    const url = URL.createObjectURL(file);\n    try {\n      const duration = await new Promise<number>((resolve, reject) => {\n        const element = document.createElement("video");\n        element.preload = "metadata";\n        element.onloadedmetadata = () => resolve(element.duration);\n        element.onerror = () => reject(new Error("Impossible de lire cette vidéo."));\n        element.src = url;\n      });\n      if (!Number.isFinite(duration) || duration <= 0 || duration > 30) {\n        setError("La vidéo doit durer 30 secondes maximum.");\n        return;\n      }\n      setError(""); setVideoFile(file); setVideoDuration(duration);\n    } catch {\n      setError("Impossible de vérifier la durée de cette vidéo. Essayez un fichier MP4 ou WebM.");\n    } finally { URL.revokeObjectURL(url); }\n  }\n\n  async function uploadVideo(listingId: string) {\n    if (!supabase || !videoFile || videoDuration === null) return;\n    const extension = videoFile.type === "video/mp4" ? "mp4" : "webm";\n    const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;\n    const { error: uploadError } = await supabase.storage.from("listing-videos").upload(path, videoFile, {\n      contentType: videoFile.type, cacheControl: "3600", upsert: false\n    });\n    if (uploadError) throw uploadError;\n    const { error: rowError } = await supabase.from("listing_videos").insert({\n      listing_id: listingId, owner_id: user.id, storage_path: path, duration_seconds: Number(videoDuration.toFixed(2))\n    });\n    if (rowError) {\n      await supabase.storage.from("listing-videos").remove([path]);\n      throw rowError;\n    }\n  }\n\n  async function uploadPhotos(listingId: string) {
+  async function selectVideo(file: File | null) {
+    setVideoFile(null); setVideoDuration(null);
+    if (!file) return;
+    if (!["video/mp4", "video/webm"].includes(file.type) || file.size > maxVideoSize) {
+      setError("Formats acceptés : MP4 ou WebM. Taille maximale : 25 Mo.");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const duration = await new Promise<number>((resolve, reject) => {
+        const element = document.createElement("video");
+        element.preload = "metadata";
+        element.onloadedmetadata = () => resolve(element.duration);
+        element.onerror = () => reject(new Error("Impossible de lire cette vidéo."));
+        element.src = url;
+      });
+      if (!Number.isFinite(duration) || duration <= 0 || duration > 30) {
+        setError("La vidéo doit durer 30 secondes maximum.");
+        return;
+      }
+      setError(""); setVideoFile(file); setVideoDuration(duration);
+    } catch {
+      setError("Impossible de vérifier la durée de cette vidéo. Essayez un fichier MP4 ou WebM.");
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  async function uploadVideo(listingId: string) {
+    if (!supabase || !videoFile || videoDuration === null) return;
+    const extension = videoFile.type === "video/mp4" ? "mp4" : "webm";
+    const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage.from("listing-videos").upload(path, videoFile, {
+      contentType: videoFile.type, cacheControl: "3600", upsert: false
+    });
+    if (uploadError) throw uploadError;
+    const { error: rowError } = await supabase.from("listing_videos").insert({
+      listing_id: listingId, owner_id: user.id, storage_path: path, duration_seconds: Number(videoDuration.toFixed(2))
+    });
+    if (rowError) {
+      await supabase.storage.from("listing-videos").remove([path]);
+      throw rowError;
+    }
+  }
+
+  async function uploadPhotos(listingId: string) {
     if (!supabase || photos.length === 0) return;
     const uploadedPaths: string[] = [];
     try {
@@ -160,7 +214,8 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       }
       if (!listingId) throw new Error("Identifiant de l'annonce introuvable.");
       await uploadPhotos(listingId);
-      setPhotos([]);
+      await uploadVideo(listingId);
+      setPhotos([]); setVideoFile(null); setVideoDuration(null);
       if (publish) {
         const { error: publishError } = await supabase.from("listings")
           .update({ status: "published", updated_at: new Date().toISOString() })
@@ -234,7 +289,8 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
           <label>Titre de l'annonce<input required minLength={2} maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="Ex. Téléphone Samsung Galaxy"/></label>
           <label>Description<textarea maxLength={10000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Décrivez le produit ou service…"/></label>
           <label>Prix en FCFA<input required type="number" min="0" step="1" inputMode="numeric" value={price} onChange={event => setPrice(event.target.value)} placeholder="Ex. 75000"/></label>
-          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={existingPhotoCount + photos.length >= 6}/><span>{existingPhotoCount + photos.length}/6 photo(s) au total{existingPhotoCount > 0 ? ` · ${existingPhotoCount} déjà enregistrée(s)` : ""}</span></div>\n          <div className="photo-picker video-picker"><label htmlFor="listing-video"><Camera size={19}/> Ajouter une vidéo</label><input id="listing-video" type="file" accept="video/mp4,video/webm" onChange={event => void selectVideo(event.target.files?.[0] ?? null)} disabled={Boolean(listings.find(item => item.id === editing)?.video)}/><span>{listings.find(item => item.id === editing)?.video ? "Une vidéo est déjà enregistrée pour cette annonce." : videoFile && videoDuration !== null ? `${videoFile.name} · ${videoDuration.toFixed(1)} s` : "MP4 ou WebM · 30 secondes maximum · 25 Mo maximum"}</span></div>
+          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={existingPhotoCount + photos.length >= 6}/><span>{existingPhotoCount + photos.length}/6 photo(s) au total{existingPhotoCount > 0 ? ` · ${existingPhotoCount} déjà enregistrée(s)` : ""}</span></div>
+          <div className="photo-picker video-picker"><label htmlFor="listing-video"><Camera size={19}/> Ajouter une vidéo</label><input id="listing-video" type="file" accept="video/mp4,video/webm" onChange={event => void selectVideo(event.target.files?.[0] ?? null)} disabled={Boolean(listings.find(item => item.id === editing)?.video)}/><span>{listings.find(item => item.id === editing)?.video ? "Une vidéo est déjà enregistrée pour cette annonce." : videoFile && videoDuration !== null ? `${videoFile.name} · ${videoDuration.toFixed(1)} s` : "MP4 ou WebM · 30 secondes maximum · 25 Mo maximum"}</span></div>
           {photos.length > 0 && <ul className="selected-photos">{photos.map((file, index) => <li key={`${file.name}-${index}`}><Camera size={14}/>{file.name}</li>)}</ul>}
           <div className="seller-form-actions"><button className="seller-save" type="button" onClick={() => submitListing(false)} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : null} Enregistrer en brouillon</button><button className="primary" type="button" disabled={busy} onClick={() => submitListing(true)}><Send size={16}/> Publier maintenant</button></div>
         </form>
