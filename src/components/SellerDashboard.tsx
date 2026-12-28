@@ -1,0 +1,222 @@
+import { useEffect, useState, type FormEvent } from "react";
+import type { User } from "@supabase/supabase-js";
+import { ArrowLeft, Archive, Camera, CheckCircle2, ImagePlus, LoaderCircle, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { supabase } from "../lib/supabase";
+
+type ListingStatus = "draft" | "published" | "archived";
+type ListingImage = { id: string; storage_path: string; url: string };
+type SellerListing = {
+  id: string; title: string; description: string; price_xof: number;
+  status: ListingStatus; created_at: string; images: ListingImage[];
+};
+
+const formatPrice = (value: number) => new Intl.NumberFormat("fr-FR").format(value);
+const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+const maxFileSize = 5 * 1024 * 1024;
+
+export default function SellerDashboard({ user, onBack }: { user: User; onBack: () => void }) {
+  const [listings, setListings] = useState<SellerListing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("");
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [showForm, setShowForm] = useState(false);
+
+  async function loadListings() {
+    if (!supabase) return;
+    setLoading(true);
+    const { data, error: queryError } = await supabase
+      .from("listings")
+      .select("id,title,description,price_xof,status,created_at")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: false });
+    if (queryError) {
+      setError("Impossible de charger vos annonces.");
+      setLoading(false);
+      return;
+    }
+    const rows = data ?? [];
+    const ids = rows.map(row => row.id);
+    let imagesByListing = new Map<string, ListingImage[]>();
+    if (ids.length) {
+      const { data: imageRows } = await supabase
+        .from("listing_images")
+        .select("id,listing_id,storage_path")
+        .in("listing_id", ids)
+        .order("position", { ascending: true });
+      const signed = await Promise.all((imageRows ?? []).map(async image => {
+        const { data: signedData } = await supabase!.storage.from("listing-images").createSignedUrl(image.storage_path, 3600);
+        return { ...image, url: signedData?.signedUrl ?? "" };
+      }));
+      imagesByListing = new Map<string, ListingImage[]>();
+      for (const image of signed) {
+        const current = imagesByListing.get(image.listing_id) ?? [];
+        current.push({ id: image.id, storage_path: image.storage_path, url: image.url });
+        imagesByListing.set(image.listing_id, current);
+      }
+    }
+    setListings(rows.map(row => ({
+      id: row.id, title: row.title, description: row.description,
+      price_xof: Number(row.price_xof), status: row.status as ListingStatus,
+      created_at: row.created_at, images: imagesByListing.get(row.id) ?? []
+    })));
+    setLoading(false);
+  }
+
+  useEffect(() => { void loadListings(); }, [user.id]);
+
+  function resetForm() {
+    setEditing(null); setTitle(""); setDescription(""); setPrice("");
+    setPhotos([]); setShowForm(false);
+  }
+
+  function beginEdit(item: SellerListing) {
+    setEditing(item.id); setTitle(item.title); setDescription(item.description);
+    setPrice(String(item.price_xof)); setPhotos([]); setShowForm(true);
+    setError(""); setMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function selectPhotos(files: FileList | null) {
+    if (!files) return;
+    const selected = Array.from(files);
+    const invalid = selected.find(file => !allowedTypes.includes(file.type) || file.size > maxFileSize);
+    if (invalid) {
+      setError("Formats acceptés : JPG, PNG ou WebP. Taille maximale : 5 Mo par photo.");
+      return;
+    }
+    setError("");
+    setPhotos(current => [...current, ...selected].slice(0, 6));
+  }
+
+  async function uploadPhotos(listingId: string) {
+    if (!supabase || photos.length === 0) return;
+    for (let index = 0; index < photos.length; index += 1) {
+      const file = photos[index];
+      const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
+      const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
+        contentType: file.type, cacheControl: "3600", upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const { error: rowError } = await supabase.from("listing_images").insert({
+        listing_id: listingId, owner_id: user.id, storage_path: path, position: index
+      });
+      if (rowError) {
+        await supabase.storage.from("listing-images").remove([path]);
+        throw rowError;
+      }
+    }
+  }
+
+  async function saveListing(event: FormEvent<HTMLFormElement>, publish: boolean) {
+    event.preventDefault();
+    if (!supabase) return;
+    const amount = Number(price);
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      setError("Saisissez un prix entier valide en FCFA.");
+      return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      let listingId = editing;
+      if (editing) {
+        const { error: updateError } = await supabase.from("listings")
+          .update({ title: title.trim(), description: description.trim(), price_xof: amount, updated_at: new Date().toISOString() })
+          .eq("id", editing).eq("owner_id", user.id);
+        if (updateError) throw updateError;
+      } else {
+        const { data, error: insertError } = await supabase.from("listings").insert({
+          owner_id: user.id, title: title.trim(), description: description.trim(),
+          price_xof: amount, currency: "XOF", status: "draft"
+        }).select("id").single();
+        if (insertError) throw insertError;
+        listingId = data.id;
+      }
+      if (!listingId) throw new Error("Identifiant de l'annonce introuvable.");
+      await uploadPhotos(listingId);
+      if (publish) {
+        const { error: publishError } = await supabase.from("listings")
+          .update({ status: "published", updated_at: new Date().toISOString() })
+          .eq("id", listingId).eq("owner_id", user.id);
+        if (publishError) throw publishError;
+      }
+      setMessage(publish ? "Votre annonce est publiée." : "Votre annonce a été enregistrée.");
+      resetForm();
+      await loadListings();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Enregistrement impossible. Réessayez.");
+      await loadListings();
+    } finally { setBusy(false); }
+  }
+
+  async function changeStatus(item: SellerListing, status: ListingStatus) {
+    if (!supabase) return;
+    setBusy(true); setError(""); setMessage("");
+    const { error: updateError } = await supabase.from("listings")
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq("id", item.id).eq("owner_id", user.id);
+    if (updateError) setError("Impossible de modifier le statut de cette annonce.");
+    else setMessage(status === "published" ? "Annonce publiée." : status === "archived" ? "Annonce archivée." : "Annonce remise en brouillon.");
+    await loadListings();
+    setBusy(false);
+  }
+
+  async function deleteDraft(item: SellerListing) {
+    if (!supabase || !window.confirm("Supprimer définitivement ce brouillon ?")) return;
+    setBusy(true); setError(""); setMessage("");
+    const { error: deleteError } = await supabase.from("listings").delete().eq("id", item.id).eq("owner_id", user.id);
+    if (deleteError) setError("Suppression impossible. Seuls les brouillons peuvent être supprimés.");
+    else setMessage("Brouillon supprimé.");
+    await loadListings();
+    setBusy(false);
+  }
+
+  const publishedCount = listings.filter(item => item.status === "published").length;
+  const draftCount = listings.filter(item => item.status === "draft").length;
+
+  return <main className="seller-page">
+    <header className="seller-topbar">
+      <button className="seller-back" type="button" onClick={onBack}><ArrowLeft size={17}/> Retour à la vitrine</button>
+      <span className="seller-brand">VitrineFlow <small>ESPACE VENDEUR</small></span>
+      <span className="seller-email">{user.email}</span>
+    </header>
+    <section className="seller-content">
+      <div className="seller-heading">
+        <div><span className="eyebrow">VOTRE ACTIVITÉ</span><h1>Mes annonces</h1><p>Créez et gérez votre vitrine en quelques instants.</p></div>
+        <button className="primary" type="button" onClick={() => { resetForm(); setShowForm(true); setError(""); setMessage(""); }}><Plus size={18}/> Nouvelle annonce</button>
+      </div>
+      <div className="seller-stats">
+        <div><span>Annonces au total</span><b>{listings.length}</b></div>
+        <div><span>Publiées</span><b>{publishedCount}</b></div>
+        <div><span>Brouillons</span><b>{draftCount}</b></div>
+      </div>
+      {message && <div className="seller-message" role="status"><CheckCircle2 size={17}/>{message}</div>}
+      {error && <div className="seller-error" role="alert">{error}</div>}
+      {showForm && <section className="seller-form-card">
+        <div className="seller-form-heading"><div><h2>{editing ? "Modifier l'annonce" : "Créer une annonce"}</h2><p>Les photos JPG, PNG ou WebP sont limitées à 5 Mo chacune (6 maximum).</p></div><button type="button" className="seller-cancel" onClick={resetForm}>Annuler</button></div>
+        <form onSubmit={event => void saveListing(event, false)}>
+          <label>Titre de l'annonce<input required minLength={2} maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="Ex. Téléphone Samsung Galaxy"/></label>
+          <label>Description<textarea maxLength={10000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Décrivez le produit ou service…"/></label>
+          <label>Prix en FCFA<input required type="number" min="0" step="1" inputMode="numeric" value={price} onChange={event => setPrice(event.target.value)} placeholder="Ex. 75000"/></label>
+          <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={photos.length >= 6}/><span>{photos.length}/6 photo(s) sélectionnée(s)</span></div>
+          {photos.length > 0 && <ul className="selected-photos">{photos.map((file, index) => <li key={`${file.name}-${index}`}><Camera size={14}/>{file.name}</li>)}</ul>}
+          <div className="seller-form-actions"><button className="seller-save" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : null} Enregistrer en brouillon</button><button className="primary" type="button" disabled={busy} onClick={event => { const form = event.currentTarget.closest("section")?.querySelector("form"); if (form) void saveListing(new Event("submit") as unknown as FormEvent<HTMLFormElement>, true); }}><Send size={16}/> Publier maintenant</button></div>
+        </form>
+      </section>}
+      <div className="seller-list-heading"><h2>Votre catalogue</h2><span>{listings.length} annonce(s)</span></div>
+      {loading ? <div className="seller-empty"><LoaderCircle className="spin" size={22}/> Chargement de vos annonces…</div> : listings.length === 0 ? <div className="seller-empty"><ImagePlus size={30}/><b>Votre vitrine est encore vide</b><span>Créez votre première annonce pour commencer à vendre.</span></div> : <div className="seller-list">
+        {listings.map(item => <article className="seller-item" key={item.id}>
+          <div className="seller-thumb">{item.images[0]?.url ? <img src={item.images[0].url} alt={item.title}/> : <Camera size={25}/>}</div>
+          <div className="seller-item-main"><div className="seller-item-title"><h3>{item.title}</h3><span className={`status-pill ${item.status}`}>{item.status === "published" ? "Publiée" : item.status === "draft" ? "Brouillon" : "Archivée"}</span></div><p>{item.description || "Aucune description."}</p><b>{formatPrice(item.price_xof)} FCFA</b><small>{item.images.length} photo(s)</small></div>
+          <div className="seller-item-actions"><button type="button" onClick={() => beginEdit(item)} disabled={busy}><Pencil size={15}/> Modifier</button>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><Send size={15}/> Publier</button>}{item.status === "published" && <button type="button" onClick={() => void changeStatus(item, "archived")} disabled={busy}><Archive size={15}/> Archiver</button>}{item.status === "archived" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><CheckCircle2 size={15}/> Republier</button>}{item.status === "draft" && <button className="danger-action" type="button" onClick={() => void deleteDraft(item)} disabled={busy}><Trash2 size={15}/> Supprimer</button>}</div>
+        </article>)}
+      </div>}
+    </section>
+  </main>;
+}
