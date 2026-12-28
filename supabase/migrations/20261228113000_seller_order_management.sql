@@ -1,6 +1,8 @@
 -- Let sellers review their own orders and cancel only pending orders.
+-- Revoke any table-level update grant before granting the two permitted columns.
 -- Payment confirmation remains exclusively server/provider controlled.
-grant update (status, updated_at) on public.orders to authenticated;
+revoke update on table public.orders from authenticated;
+grant update (status, updated_at) on table public.orders to authenticated;
 
 create policy orders_seller_cancel_pending
 on public.orders
