@@ -17,7 +17,7 @@ Date: 2026-12-28
 
 Static source review only. No claim of exhaustive vulnerability discovery, penetration test, production certification or 2,000 executed test cases.
 
-## Supabase baseline deployed
+## Supabase baseline deployed and verified
 
 Migration `vitrineflow_initial_marketplace_schema` created:
 - `profiles`
@@ -25,7 +25,9 @@ Migration `vitrineflow_initial_marketplace_schema` created:
 - `orders`
 - `payment_transactions`
 
-RLS is enabled on all four tables. Orders and payment transactions intentionally have no client write policies. Only server-side trusted functions may create orders or mutate payment status. Listing owners can create/edit/delete drafts; public users can read published listings.
+RLS is enabled on all four tables and verified from PostgreSQL metadata. Orders and payment transactions intentionally have no client write policies. Only server-side trusted functions may create orders or mutate payment status. Listing owners can create/edit/delete drafts; public users can read published listings.
+
+The initial Supabase advisor flagged `public.rls_auto_enable()` because it is SECURITY DEFINER. A direct privilege check confirmed `anon` and `authenticated` do **not** have EXECUTE permission. A subsequent issues scan returned no findings at warning severity or above. The function was not modified.
 
 ## Orange Money integration gate
 
