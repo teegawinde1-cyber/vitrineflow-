@@ -8,6 +8,8 @@ import CustomerDashboard from "./components/CustomerDashboard";
 type Listing = { id: string; owner_id: string; title: string; description: string; price_xof: number; created_at: string; images: string[]; video_url: string | null };
 type AuthMode = "signin" | "signup";
 
+const getAuthRedirectUrl = () => new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+
 export default function App() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,13 +80,35 @@ export default function App() {
 
   function openAuth(mode: AuthMode) { setAuthMode(mode); setAuthMessage(""); setAuthError(""); setAuthOpen(true); }
 
+  async function signInWithGoogle() {
+    if (!supabase) return;
+    setAuthBusy(true); setAuthError(""); setAuthMessage("");
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: getAuthRedirectUrl() }
+      });
+      if (oauthError) throw oauthError;
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : "La connexion Google a échoué. Réessayez.");
+      setAuthBusy(false);
+    }
+  }
+
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     setAuthBusy(true); setAuthError(""); setAuthMessage("");
     try {
       if (authMode === "signup") {
-        const { data, error: signUpError } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName.trim() } } });
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: { display_name: displayName.trim() },
+            emailRedirectTo: getAuthRedirectUrl()
+          }
+        });
         if (signUpError) throw signUpError;
         if (data.session) { setAuthMessage("Votre compte est créé et vous êtes connecté."); setAuthOpen(false); }
         else setAuthMessage("Compte créé. Consultez votre boîte mail pour confirmer votre adresse avant de vous connecter.");
@@ -163,6 +187,8 @@ export default function App() {
         <button className="modal-close" type="button" aria-label="Fermer" onClick={() => setAuthOpen(false)}><X size={20}/></button>
         <span className="eyebrow">VITRINEFLOW</span><h2 id="auth-title">{authMode === "signup" ? "Créer votre compte" : "Ravi de vous revoir"}</h2>
         <p>{authMode === "signup" ? "Rejoignez la marketplace locale." : "Connectez-vous pour retrouver votre espace."}</p>
+        <button className="google-auth-button" type="button" onClick={() => void signInWithGoogle()} disabled={authBusy || !isSupabaseConfigured}><span className="google-g">G</span> Continuer avec Google</button>
+        <div className="auth-divider"><span>ou avec votre adresse e-mail</span></div>
         <form onSubmit={submitAuth}>
           {authMode === "signup" && <label>Nom affiché<input autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Votre nom"/></label>}
           <label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nom@exemple.com"/></label>
