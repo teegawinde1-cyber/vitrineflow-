@@ -96,21 +96,28 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
 
   async function uploadPhotos(listingId: string) {
     if (!supabase || photos.length === 0) return;
-    for (let index = 0; index < photos.length; index += 1) {
-      const file = photos[index];
-      const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
-      const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
-        contentType: file.type, cacheControl: "3600", upsert: false
-      });
-      if (uploadError) throw uploadError;
-      const { error: rowError } = await supabase.from("listing_images").insert({
-        listing_id: listingId, owner_id: user.id, storage_path: path, position: index
-      });
-      if (rowError) {
-        await supabase.storage.from("listing-images").remove([path]);
-        throw rowError;
+    const uploadedPaths: string[] = [];
+    try {
+      for (let index = 0; index < photos.length; index += 1) {
+        const file = photos[index];
+        const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
+        const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
+          contentType: file.type, cacheControl: "3600", upsert: false
+        });
+        if (uploadError) throw uploadError;
+        uploadedPaths.push(path);
+        const { error: rowError } = await supabase.from("listing_images").insert({
+          listing_id: listingId, owner_id: user.id, storage_path: path, position: index
+        });
+        if (rowError) throw rowError;
       }
+    } catch (cause) {
+      if (uploadedPaths.length) {
+        await supabase.from("listing_images").delete().in("storage_path", uploadedPaths);
+        await supabase.storage.from("listing-images").remove(uploadedPaths);
+      }
+      throw cause;
     }
   }
 
@@ -125,8 +132,8 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       return;
     }
     setBusy(true); setError(""); setMessage("");
+    let listingId = editing;
     try {
-      let listingId = editing;
       if (editing) {
         const { error: updateError } = await supabase.from("listings")
           .update({ title: title.trim(), description: description.trim(), price_xof: amount, updated_at: new Date().toISOString() })
@@ -142,6 +149,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       }
       if (!listingId) throw new Error("Identifiant de l'annonce introuvable.");
       await uploadPhotos(listingId);
+      setPhotos([]);
       if (publish) {
         const { error: publishError } = await supabase.from("listings")
           .update({ status: "published", updated_at: new Date().toISOString() })
@@ -152,6 +160,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       resetForm();
       await loadListings();
     } catch (cause) {
+      if (listingId) setEditing(listingId);
       setError(cause instanceof Error ? cause.message : "Enregistrement impossible. Réessayez.");
       await loadListings();
     } finally { setBusy(false); }
