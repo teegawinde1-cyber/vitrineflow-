@@ -114,9 +114,11 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
     }
   }
 
-  async function saveListing(event: FormEvent<HTMLFormElement>, publish: boolean) {
+  async function saveListing(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
+    const publish = event.currentTarget.dataset.publish === "true";
+    if (title.trim().length < 2) { setError("Le titre doit contenir au moins 2 caractères."); return; }
     const amount = Number(price);
     if (!Number.isSafeInteger(amount) || amount < 0) {
       setError("Saisissez un prix entier valide en FCFA.");
@@ -177,6 +179,13 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
     setBusy(false);
   }
 
+  function submitListing(publish: boolean) {
+    const form = document.getElementById("seller-listing-form") as HTMLFormElement | null;
+    if (!form) return;
+    form.dataset.publish = String(publish);
+    form.requestSubmit();
+  }
+
   const publishedCount = listings.filter(item => item.status === "published").length;
   const draftCount = listings.filter(item => item.status === "draft").length;
 
@@ -200,13 +209,13 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       {error && <div className="seller-error" role="alert">{error}</div>}
       {showForm && <section className="seller-form-card">
         <div className="seller-form-heading"><div><h2>{editing ? "Modifier l'annonce" : "Créer une annonce"}</h2><p>Les photos JPG, PNG ou WebP sont limitées à 5 Mo chacune (6 maximum).</p></div><button type="button" className="seller-cancel" onClick={resetForm}>Annuler</button></div>
-        <form onSubmit={event => void saveListing(event, false)}>
+        <form id="seller-listing-form" data-publish="false" onSubmit={event => void saveListing(event)}>
           <label>Titre de l'annonce<input required minLength={2} maxLength={160} value={title} onChange={event => setTitle(event.target.value)} placeholder="Ex. Téléphone Samsung Galaxy"/></label>
           <label>Description<textarea maxLength={10000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Décrivez le produit ou service…"/></label>
           <label>Prix en FCFA<input required type="number" min="0" step="1" inputMode="numeric" value={price} onChange={event => setPrice(event.target.value)} placeholder="Ex. 75000"/></label>
           <div className="photo-picker"><label htmlFor="listing-photos"><ImagePlus size={19}/> Ajouter des photos</label><input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => selectPhotos(event.target.files)} disabled={photos.length >= 6}/><span>{photos.length}/6 photo(s) sélectionnée(s)</span></div>
           {photos.length > 0 && <ul className="selected-photos">{photos.map((file, index) => <li key={`${file.name}-${index}`}><Camera size={14}/>{file.name}</li>)}</ul>}
-          <div className="seller-form-actions"><button className="seller-save" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : null} Enregistrer en brouillon</button><button className="primary" type="button" disabled={busy} onClick={event => { const form = event.currentTarget.closest("section")?.querySelector("form"); if (form) void saveListing(new Event("submit") as unknown as FormEvent<HTMLFormElement>, true); }}><Send size={16}/> Publier maintenant</button></div>
+          <div className="seller-form-actions"><button className="seller-save" type="button" onClick={() => submitListing(false)} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : null} Enregistrer en brouillon</button><button className="primary" type="button" disabled={busy} onClick={() => submitListing(true)}><Send size={16}/> Publier maintenant</button></div>
         </form>
       </section>}
       <div className="seller-list-heading"><h2>Votre catalogue</h2><span>{listings.length} annonce(s)</span></div>
