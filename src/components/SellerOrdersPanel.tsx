@@ -55,14 +55,18 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
     setBusyId(order.id);
     setError("");
     setMessage("");
-    const { error: updateError } = await supabase
+    const { data: updatedOrder, error: updateError } = await supabase
       .from("orders")
       .update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("id", order.id)
       .eq("seller_id", sellerId)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
     if (updateError) {
       setError("Cette commande n'a pas pu être annulée. Elle a peut-être déjà changé de statut.");
+    } else if (!updatedOrder) {
+      setError("La commande n'est plus en attente. Actualisez la liste pour voir son statut actuel.");
     } else {
       setMessage("Commande annulée.");
     }
@@ -82,7 +86,7 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
       <button className="seller-refresh" type="button" onClick={() => void loadOrders()} disabled={loading || busyId !== null}><RefreshCw size={15}/> Actualiser</button>
     </div>
     <div className="seller-order-summary">
-      <div><span>Total reçu</span><b>{orders.length}</b></div>
+      <div><span>Commandes</span><b>{orders.length}</b></div>
       <div><span>En attente</span><b>{pendingCount}</b></div>
     </div>
     <div className="seller-order-filters" aria-label="Filtrer les commandes">
