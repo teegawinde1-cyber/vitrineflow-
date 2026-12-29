@@ -114,7 +114,7 @@ footer{background:var(--ink);border-top:6px solid transparent;border-image:var(-
   .account-actions.signed-in{display:contents}
   .signed-in-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--surface,#fff);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
   .signed-in-actions .nav-cta{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px;padding:4px;background:transparent;color:var(--ink);font-size:11px;white-space:nowrap}
-  .user-label{display:flex;max-width:min(42vw,180px);font-size:10px;gap:5px}
+  .account-actions .user-label{display:flex;max-width:min(42vw,180px);font-size:10px;gap:5px}
   main:has(.signed-in-actions){padding-bottom:calc(78px + env(safe-area-inset-bottom))}
   main:has(.signed-in-actions) .auth-toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 }
