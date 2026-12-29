@@ -194,6 +194,11 @@ export default function App() {
         </> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
+    {user && <nav className="mobile-account-nav" aria-label="Navigation du compte">
+      <button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}><ShoppingBag size={18}/><span>Mes commandes</span></button>
+      <button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}><Store size={18}/><span>Espace vendeur</span></button>
+      <button className="nav-cta" type="button" onClick={() => void signOut()}><LogOut size={18}/><span>Quitter</span></button>
+    </nav>}
     {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
     {authError && !authOpen && <div className="auth-toast error" role="alert">{authError}</div>}
     {orderMessage && <div className="auth-toast" role="status">{orderMessage}</div>}
