@@ -90,7 +90,7 @@ export default function CustomerDashboard({ user, onBack }: { user: User; onBack
       <div className="seller-heading">
         <div><span className="eyebrow">VOTRE ESPACE</span><h1>Mes commandes</h1><p>Retrouvez ici les demandes envoyées aux vendeurs.</p></div>
       </div>
-      <div className="customer-payment-note"><Clock3 size={18}/><div><b>Paiement en préparation</b><span>Vos commandes sont enregistrées en attente. Aucun paiement n'est prélevé ni confirmé tant que l'intégration officielle du fournisseur n'est pas activée.</span></div></div>
+      <div className="customer-payment-note"><Clock3 size={18}/><div><b>Suivi de vos commandes</b><span>Le vendeur doit d'abord accepter votre commande pour vous communiquer son numéro WhatsApp. Aucun paiement n'est prélevé ni confirmé tant que l'intégration officielle du fournisseur n'est pas activée.</span></div></div>
       {message && <div className="seller-message" role="status">{message}</div>}
       {error && <div className="seller-error" role="alert">{error}</div>}
       {loading ? <div className="seller-empty"><LoaderCircle className="spin" size={22}/> Chargement de vos commandes…</div> : orders.length === 0 ? <div className="seller-empty"><ClipboardList size={30}/><b>Vous n'avez pas encore de commande</b><span>Les commandes passées depuis les annonces apparaîtront ici.</span></div> : <div className="seller-list">
