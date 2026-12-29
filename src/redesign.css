@@ -98,3 +98,13 @@ footer{background:var(--ink);border-top:6px solid transparent;border-image:var(-
 :root[data-theme="dark"] .status-pill.draft{background:#4a3820;color:#f2c77e}
 :root[data-theme="dark"] .status-pill.published{background:#193b32;color:#9de3c7}
 @media(max-width:760px){.listing-toolbar{width:100%;justify-content:space-between}.listing-grid.list-view .listing-icon{width:112px;min-width:112px}.listing-grid.list-view .listing-copy{padding:12px}.listing-grid.list-view .listing h3{font-size:14px}.listing-grid.list-view .listing p{-webkit-line-clamp:2}.listing-grid.list-view .order-cta{font-size:10px}}
+
+:root[data-theme="dark"] .seller-page{background:#111522;color:#edf0fa}
+:root[data-theme="dark"] .seller-orders-heading p,:root[data-theme="dark"] .seller-order-main small{color:#aab1c4}
+:root[data-theme="dark"] .seller-phone-controls button,:root[data-theme="dark"] .seller-save{background:#303b60;color:#edf0fa}
+:root[data-theme="dark"] .seller-item-actions .danger-action{color:#ffaaa0}
+:root[data-theme="dark"] .seller-order-cancel{background:#382326;border-color:#704047;color:#ffb8b0}
+:root[data-theme="dark"] .auth-toast{background:#193b32;color:#9de3c7}
+:root[data-theme="dark"] .auth-toast.error,:root[data-theme="dark"] .form-error{background:#432629;color:#ffb8b0}
+:root[data-theme="dark"] .form-success,:root[data-theme="dark"] .seller-message{background:#193b32;color:#9de3c7}
+:root[data-theme="dark"] .seller-error{background:#432629;color:#ffb8b0}
