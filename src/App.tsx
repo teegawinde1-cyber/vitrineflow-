@@ -1,6 +1,7 @@
+
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { ArrowRight, Search, ShieldCheck, Store, Smartphone, ShoppingBag, UserRound, LogOut, X } from "lucide-react";
+import { ArrowRight, Search, ShieldCheck, Store, ShoppingBag, UserRound, LogOut, X } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import SellerDashboard from "./components/SellerDashboard";
 import CustomerDashboard from "./components/CustomerDashboard";
@@ -13,6 +14,7 @@ const getAuthRedirectUrl = () => new URL(import.meta.env.BASE_URL, window.locati
 export default function App() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Listing | null>(null);
   const [error, setError] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -77,6 +79,12 @@ export default function App() {
     }
     void load();
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setAuthOpen(false); setSelected(null); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   function openAuth(mode: AuthMode) { setAuthMode(mode); setAuthMessage(""); setAuthError(""); setAuthOpen(true); }
@@ -154,9 +162,9 @@ export default function App() {
 
   return <main>
     <header className="topbar">
-      <a className="brand" href="/" aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
+      <a className="brand" href={import.meta.env.BASE_URL} aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
-      <div className="account-actions">
+      <div className={user ? "account-actions signed-in" : "account-actions"}>
         {user ? <><span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span><button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}>Mes commandes <ShoppingBag size={15}/></button><button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}>Espace vendeur <Store size={15}/></button><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
@@ -172,17 +180,26 @@ export default function App() {
         <a className="primary" href="#annonces">Explorer les annonces <ArrowRight size={18}/></a>
         <div className="trustline"><ShieldCheck size={17}/> Des comptes et des transactions protégés</div>
       </div>
-      <div className="hero-art" aria-hidden="true"><div className="orb orb-one"/><div className="orb orb-two"/><div className="floating-card"><ShoppingBag size={22}/><b>Le commerce local</b><small>Plus proche. Plus simple.</small></div><div className="floating-phone"><Smartphone size={34}/><span>VitrineFlow</span><b>+226</b></div></div>
     </section>
-    <section className="stats"><div><b>100%</b><span>pensé pour le marché local</span></div><div><b>FCFA</b><span>des prix clairs, sans conversion</span></div><div><b>24/7</b><span>votre vitrine accessible en ligne</span></div></section>
     <section className="listings-section" id="annonces">
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><span className="section-note"><Search size={16}/> Explorez les offres locales</span></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="empty">Chargement des annonces…</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><div className="listing-icon">{item.images[0] ? <img src={item.images[0]} alt={item.title}/> : <Store size={26}/>}</div>{item.video_url && <video className="listing-video" src={item.video_url} controls preload="metadata" playsInline aria-label={`Vidéo de ${item.title}`} />}<div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="listing-grid" role="status" aria-label="Chargement des annonces">{[0, 1, 2].map(n => <div className="skeleton" key={n}/>)}</div> : listings.length ? <div className="listing-grid">{listings.map(item => <article className="listing" key={item.id}><button type="button" className="listing-icon" onClick={() => setSelected(item)} aria-label={`Voir ${item.title}`}>{item.images[0] ? <img src={item.images[0]} alt={item.title} loading="lazy"/> : <Store size={34}/>}</button><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b><button type="button" className="details-link" onClick={() => setSelected(item)}>{item.video_url ? "Voir les détails et la vidéo" : "Voir les détails"}</button>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
+    {selected && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null); }}>
+      <section className="auth-modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <button className="modal-close" type="button" aria-label="Fermer" autoFocus onClick={() => setSelected(null)}><X size={20}/></button>
+        <div className="detail-gallery">{selected.images.map((url, index) => <img key={url} src={url} alt={`${selected.title}, photo ${index + 1}`}/>)}</div>
+        <h2 id="detail-title">{selected.title}</h2>
+        <b className="detail-price">{new Intl.NumberFormat("fr-FR").format(selected.price_xof)} FCFA</b>
+        {selected.video_url && <video className="listing-video" src={selected.video_url} controls preload="metadata" playsInline aria-label={`Vidéo de ${selected.title}`} />}
+        <p className="description">{selected.description}</p>
+        {user?.id === selected.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" disabled={orderingId === selected.id || selected.price_xof <= 0} onClick={() => { const item = selected; setSelected(null); void createOrder(item); }}>{selected.price_xof <= 0 ? "Prix non disponible" : user ? "Commander" : "Se connecter pour commander"}</button>}
+      </section>
+    </div>}
     {authOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
       <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button className="modal-close" type="button" aria-label="Fermer" onClick={() => setAuthOpen(false)}><X size={20}/></button>
