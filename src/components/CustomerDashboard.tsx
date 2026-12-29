@@ -7,7 +7,8 @@ type CustomerOrder = {
   id: string;
   listing_id: string;
   amount_xof: number;
-  status: "pending" | "paid" | "cancelled" | "refunded";
+  status: "pending" | "accepted" | "paid" | "cancelled" | "refunded";
+  seller_phone: string | null;
   created_at: string;
   listings: { title: string; description: string } | null;
 };
@@ -27,16 +28,22 @@ export default function CustomerDashboard({ user, onBack }: { user: User; onBack
       if (!supabase) { setLoading(false); return; }
       const { data, error: queryError } = await supabase
         .from("orders")
-        .select("id,listing_id,amount_xof,status,created_at,listings(title,description)")
+        .select("id,listing_id,seller_id,amount_xof,status,created_at,listings(title,description)")
         .eq("buyer_id", user.id)
         .order("created_at", { ascending: false });
       if (!active) return;
       if (queryError) setError("Impossible de charger vos commandes.");
-      else setOrders((data ?? []).map(row => ({
-        ...row, amount_xof: Number(row.amount_xof),
+      else {
+        const rows = data ?? [];
+        const visibleSellerIds = [...new Set(rows.filter(row => row.status === "accepted" || row.status === "paid").map(row => row.seller_id))];
+        const { data: profiles } = visibleSellerIds.length ? await supabase.from("profiles").select("id,phone").in("id", visibleSellerIds) : { data: [] };
+        const phoneBySeller = new Map((profiles ?? []).map(profile => [profile.id, profile.phone]));
+        setOrders(rows.map(row => ({
+        ...row, seller_phone: phoneBySeller.get(row.seller_id) ?? null, amount_xof: Number(row.amount_xof),
         status: row.status as CustomerOrder["status"],
         listings: Array.isArray(row.listings) ? row.listings[0] ?? null : row.listings
       })) as CustomerOrder[]);
+      }
       setLoading(false);
     }
     void loadOrders();
@@ -70,7 +77,7 @@ export default function CustomerDashboard({ user, onBack }: { user: User; onBack
   }
 
   const statusLabel: Record<CustomerOrder["status"], string> = {
-    pending: "En attente", paid: "Payée", cancelled: "Annulée", refunded: "Remboursée"
+    pending: "En attente", accepted: "Acceptée", paid: "Payée", cancelled: "Annulée", refunded: "Remboursée"
   };
 
   return <main className="seller-page">
@@ -90,6 +97,7 @@ export default function CustomerDashboard({ user, onBack }: { user: User; onBack
         {orders.map(order => <article className="seller-item" key={order.id}>
           <div className="seller-thumb"><PackageCheck size={25}/></div>
           <div className="seller-item-main"><div className="seller-item-title"><h3>{order.listings?.title ?? "Annonce indisponible"}</h3><span className={`status-pill ${order.status === "paid" ? "published" : order.status === "pending" ? "draft" : "archived"}`}>{statusLabel[order.status]}</span></div><p>{order.listings?.description ?? "Les détails de cette annonce ne sont plus disponibles."}</p><b>{formatPrice(order.amount_xof)} FCFA</b><small>Commande du {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(order.created_at))}</small></div>
+          {(order.status === "accepted" || order.status === "paid") && <div className="customer-seller-contact"><b>Le vendeur a accepté votre commande.</b>{order.seller_phone ? <><span>WhatsApp du vendeur : {order.seller_phone}</span><a href={`https://wa.me/${order.seller_phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">Contacter sur WhatsApp</a></> : <span>Le vendeur n’a pas encore renseigné son numéro WhatsApp.</span>}</div>}
           {order.status === "pending" && <button className="seller-order-cancel" type="button" onClick={() => void cancelOrder(order)} disabled={busyId !== null}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <XCircle size={15}/>} Annuler ma commande</button>}
         </article>)}
       </div>}
