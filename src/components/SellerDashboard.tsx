@@ -247,7 +247,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
   async function deleteListing(item: SellerListing) {
     if (!supabase) return;
     const confirmed = window.confirm(
-      "Supprimer définitivement « " + item.title + " » ?\\n\\nCette action est irréversible. Une annonce ayant déjà reçu une commande ne peut pas être supprimée : elle doit être archivée pour conserver l'historique."
+      "Supprimer définitivement « " + item.title + " » ?\n\nCette action est irréversible. Une annonce ayant déjà reçu une commande ne peut pas être supprimée : elle doit être archivée pour conserver l'historique."
     );
     if (!confirmed) return;
 
