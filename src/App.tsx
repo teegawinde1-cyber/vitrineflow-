@@ -23,6 +23,7 @@ export default function App() {
   const [orderingId, setOrderingId] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
   const [displayName, setDisplayName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -105,7 +106,7 @@ export default function App() {
           email: email.trim(),
           password,
           options: {
-            data: { display_name: displayName.trim() },
+            data: { display_name: displayName.trim(), phone: phone.trim() },
             emailRedirectTo: getAuthRedirectUrl()
           }
         });
@@ -190,7 +191,7 @@ export default function App() {
         <button className="google-auth-button" type="button" onClick={() => void signInWithGoogle()} disabled={authBusy || !isSupabaseConfigured}><span className="google-g">G</span> Continuer avec Google</button>
         <div className="auth-divider"><span>ou avec votre adresse e-mail</span></div>
         <form onSubmit={submitAuth}>
-          {authMode === "signup" && <label>Nom affiché<input autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Votre nom"/></label>}
+          {authMode === "signup" && <><label>Nom affiché<input autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Votre nom"/></label><label>Numéro WhatsApp<input type="tel" autoComplete="tel" required minLength={8} maxLength={24} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+226 70 00 00 00"/><small>Indiquez votre numéro avec l’indicatif du pays. Il sera communiqué à l’acheteur uniquement après acceptation de sa commande.</small></label></>}
           <label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nom@exemple.com"/></label>
           <label>Mot de passe<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="8 caractères minimum"/></label>
           {authError && <div className="form-error" role="alert">{authError}</div>}
