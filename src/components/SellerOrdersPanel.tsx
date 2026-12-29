@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ClipboardList, Clock3, LoaderCircle, RefreshCw, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardList, Clock3, LoaderCircle, RefreshCw, Save } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type SellerOrder = {
   id: string;
   listing_id: string;
   amount_xof: number;
-  status: "pending" | "paid" | "cancelled" | "refunded";
+  status: "pending" | "accepted" | "paid" | "cancelled" | "refunded";
   created_at: string;
   listings: { title: string } | null;
 };
@@ -23,6 +23,9 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [phoneBusy, setPhoneBusy] = useState(false);
 
   const loadOrders = useCallback(async () => {
     if (!supabase) { setLoading(false); return; }
@@ -33,6 +36,8 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
       .select("id,listing_id,amount_xof,status,created_at,listings(title)")
       .eq("seller_id", sellerId)
       .order("created_at", { ascending: false });
+    const { data: profile, error: profileError } = await supabase.from("profiles").select("phone").eq("id", sellerId).maybeSingle();
+    if (!profileError) { setWhatsappPhone(profile?.phone ?? ""); setPhoneDraft(profile?.phone ?? ""); }
     if (queryError) {
       setError("Impossible de charger les commandes reçues.");
     } else {
@@ -48,28 +53,35 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
 
   useEffect(() => { void loadOrders(); }, [loadOrders]);
 
-  async function cancelOrder(order: SellerOrder) {
+  async function saveWhatsappPhone() {
+    if (!supabase) return;
+    const normalized = phoneDraft.trim().replace(/[\s().-]/g, "");
+    if (!/^\+?[0-9]{8,15}$/.test(normalized)) {
+      setError("Saisissez un numéro WhatsApp valide avec l'indicatif du pays, par exemple +22670000000.");
+      return;
+    }
+    setPhoneBusy(true); setError(""); setMessage("");
+    const { error: updateError } = await supabase.from("profiles")
+      .update({ phone: normalized, updated_at: new Date().toISOString() })
+      .eq("id", sellerId);
+    if (updateError) setError("Impossible d'enregistrer votre numéro WhatsApp. Réessayez.");
+    else { setWhatsappPhone(normalized); setPhoneDraft(normalized); setMessage("Votre numéro WhatsApp est enregistré."); }
+    setPhoneBusy(false);
+  }
+
+  async function acceptOrder(order: SellerOrder) {
     if (!supabase || order.status !== "pending") return;
-    const confirmed = window.confirm("Annuler cette commande ? Cette action ne peut pas être annulée depuis cet espace.");
-    if (!confirmed) return;
-    setBusyId(order.id);
-    setError("");
-    setMessage("");
+    if (!whatsappPhone) { setError("Enregistrez d'abord votre numéro WhatsApp."); return; }
+    if (!window.confirm("Accepter cette commande ? Votre numéro WhatsApp sera alors communiqué à l'acheteur.")) return;
+    setBusyId(order.id); setError(""); setMessage("");
     const { data: updatedOrder, error: updateError } = await supabase
       .from("orders")
-      .update({ status: "cancelled", updated_at: new Date().toISOString() })
-      .eq("id", order.id)
-      .eq("seller_id", sellerId)
-      .eq("status", "pending")
-      .select("id")
-      .maybeSingle();
-    if (updateError) {
-      setError("Cette commande n'a pas pu être annulée. Elle a peut-être déjà changé de statut.");
-    } else if (!updatedOrder) {
-      setError("La commande n'est plus en attente. Actualisez la liste pour voir son statut actuel.");
-    } else {
-      setMessage("Commande annulée.");
-    }
+      .update({ status: "accepted", updated_at: new Date().toISOString() })
+      .eq("id", order.id).eq("seller_id", sellerId).eq("status", "pending")
+      .select("id").maybeSingle();
+    if (updateError) setError("Impossible d'accepter cette commande. Réessayez.");
+    else if (!updatedOrder) setError("La commande n'est plus en attente. Actualisez la liste.");
+    else setMessage("Commande acceptée. L'acheteur peut maintenant voir votre numéro WhatsApp.");
     await loadOrders();
     setBusyId(null);
   }
@@ -77,7 +89,7 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
   const visibleOrders = orders.filter(order => filter === "all" || order.status === filter);
   const pendingCount = orders.filter(order => order.status === "pending").length;
   const statusLabel: Record<SellerOrder["status"], string> = {
-    pending: "En attente", paid: "Payée", cancelled: "Annulée", refunded: "Remboursée"
+    pending: "En attente", accepted: "Acceptée", paid: "Payée", cancelled: "Annulée", refunded: "Remboursée"
   };
 
   return <section className="seller-orders" aria-labelledby="seller-orders-title">
@@ -85,6 +97,7 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
       <div><span className="eyebrow">SUIVI DES VENTES</span><h2 id="seller-orders-title">Commandes reçues</h2><p>Consultez les demandes envoyées sur vos annonces.</p></div>
       <button className="seller-refresh" type="button" onClick={() => void loadOrders()} disabled={loading || busyId !== null}><RefreshCw size={15}/> Actualiser</button>
     </div>
+    <div className="seller-phone-settings"><div><b>Votre numéro WhatsApp</b><span>Il sera partagé avec l’acheteur uniquement après acceptation de sa commande.</span></div><div className="seller-phone-controls"><input type="tel" value={phoneDraft} onChange={event => setPhoneDraft(event.target.value)} placeholder="+226 70 00 00 00" aria-label="Numéro WhatsApp du vendeur"/><button type="button" onClick={() => void saveWhatsappPhone()} disabled={phoneBusy}>{phoneBusy ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Enregistrer</button></div>{whatsappPhone && <small>Numéro enregistré : {whatsappPhone}</small>}</div>
     <div className="seller-order-summary">
       <div><span>Commandes</span><b>{orders.length}</b></div>
       <div><span>En attente</span><b>{pendingCount}</b></div>
@@ -105,7 +118,8 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
           <b>{formatPrice(order.amount_xof)} FCFA</b>
           <small>Réf. {order.id.slice(0, 8).toUpperCase()} · {formatDate(order.created_at)}</small>
         </div>
-        {order.status === "pending" && <button className="seller-order-cancel" type="button" onClick={() => void cancelOrder(order)} disabled={busyId !== null}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <XCircle size={15}/>} Annuler</button>}
+        {order.status === "pending" && <button className="seller-order-cancel" type="button" onClick={() => void acceptOrder(order)} disabled={busyId !== null || !whatsappPhone}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <CheckCircle2 size={15}/>} Accepter la commande</button>}
+        {order.status === "accepted" && <span className="seller-order-note"><CheckCircle2 size={15}/> Commande acceptée</span>}
       </article>)}</div>}
     <p className="seller-order-note"><Clock3 size={15}/> Une commande en attente n'est pas une preuve de paiement. Seul le fournisseur officiel pourra confirmer un paiement.</p>
   </section>;
