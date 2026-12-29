@@ -244,14 +244,54 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
     setBusy(false);
   }
 
-  async function deleteDraft(item: SellerListing) {
-    if (!supabase || !window.confirm("Supprimer définitivement ce brouillon ?")) return;
+  async function deleteListing(item: SellerListing) {
+    if (!supabase) return;
+    const confirmed = window.confirm(
+      "Supprimer définitivement « " + item.title + " » ?\\n\\nCette action est irréversible. Une annonce ayant déjà reçu une commande ne peut pas être supprimée : elle doit être archivée pour conserver l'historique."
+    );
+    if (!confirmed) return;
+
     setBusy(true); setError(""); setMessage("");
-    const { error: deleteError } = await supabase.from("listings").delete().eq("id", item.id).eq("owner_id", user.id);
-    if (deleteError) setError("Suppression impossible. Seuls les brouillons peuvent être supprimés.");
-    else setMessage("Brouillon supprimé.");
-    await loadListings();
-    setBusy(false);
+    try {
+      const { data: orders, error: ordersError } = await supabase
+        .from("orders").select("id").eq("listing_id", item.id).limit(1);
+      if (ordersError) throw ordersError;
+      if (orders?.length) {
+        setError("Cette annonce est liée à une commande. Archivez-la pour conserver l'historique des transactions.");
+        return;
+      }
+
+      const [imagesResult, videosResult] = await Promise.all([
+        supabase.from("listing_images").select("storage_path").eq("listing_id", item.id),
+        supabase.from("listing_videos").select("storage_path").eq("listing_id", item.id)
+      ]);
+      if (imagesResult.error) throw imagesResult.error;
+      if (videosResult.error) throw videosResult.error;
+
+      const imagePaths = (imagesResult.data ?? []).map(row => row.storage_path);
+      const videoPaths = (videosResult.data ?? []).map(row => row.storage_path);
+      if (imagePaths.length) {
+        const { error: storageError } = await supabase.storage.from("listing-images").remove(imagePaths);
+        if (storageError) throw storageError;
+      }
+      if (videoPaths.length) {
+        const { error: storageError } = await supabase.storage.from("listing-videos").remove(videoPaths);
+        if (storageError) throw storageError;
+      }
+
+      const { data: deleted, error: deleteError } = await supabase
+        .from("listings").delete().eq("id", item.id).eq("owner_id", user.id).select("id").maybeSingle();
+      if (deleteError) throw deleteError;
+      if (!deleted) throw new Error("La suppression n'a pas été autorisée. Actualisez la page et réessayez.");
+
+      setMessage("Annonce supprimée définitivement.");
+      await loadListings();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Suppression impossible. Réessayez.");
+      await loadListings();
+    } finally {
+      setBusy(false);
+    }
   }
 
   function submitListing(publish: boolean) {
@@ -300,7 +340,7 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
         {listings.map(item => <article className="seller-item" key={item.id}>
           <div className="seller-thumb">{item.images[0]?.url ? <img src={item.images[0].url} alt={item.title}/> : <Camera size={25}/>}</div>
           <div className="seller-item-main"><div className="seller-item-title"><h3>{item.title}</h3><span className={`status-pill ${item.status}`}>{item.status === "published" ? "Publiée" : item.status === "draft" ? "Brouillon" : "Archivée"}</span></div><p>{item.description || "Aucune description."}</p><b>{formatPrice(item.price_xof)} FCFA</b><small>{item.images.length} photo(s){item.video ? ` · vidéo ${item.video.duration_seconds.toFixed(1)} s` : ""}</small></div>
-          <div className="seller-item-actions"><button type="button" onClick={() => beginEdit(item)} disabled={busy}><Pencil size={15}/> Modifier</button>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><Send size={15}/> Publier</button>}{item.status === "published" && <button type="button" onClick={() => void changeStatus(item, "archived")} disabled={busy}><Archive size={15}/> Archiver</button>}{item.status === "archived" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><CheckCircle2 size={15}/> Republier</button>}{item.status === "draft" && <button className="danger-action" type="button" onClick={() => void deleteDraft(item)} disabled={busy}><Trash2 size={15}/> Supprimer</button>}</div>
+          <div className="seller-item-actions"><button type="button" onClick={() => beginEdit(item)} disabled={busy}><Pencil size={15}/> Modifier</button>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><Send size={15}/> Publier</button>}{item.status === "published" && <button type="button" onClick={() => void changeStatus(item, "archived")} disabled={busy}><Archive size={15}/> Archiver</button>}{item.status === "archived" && <button type="button" onClick={() => void changeStatus(item, "published")} disabled={busy}><CheckCircle2 size={15}/> Republier</button>}<button className="danger-action" type="button" onClick={() => void deleteListing(item)} disabled={busy}><Trash2 size={15}/> Supprimer</button></div>
         </article>)}
       </div>}
     </section>
