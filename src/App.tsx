@@ -1,5 +1,6 @@
 
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { User } from "@supabase/supabase-js";
 import { ArrowRight, Search, ShieldCheck, Store, ShoppingBag, UserRound, LogOut, X, Grid2X2, List } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
@@ -176,8 +177,17 @@ export default function App() {
     else setAuthMessage("Vous êtes déconnecté.");
   }
 
-  if (sellerOpen && user) return <SellerDashboard user={user} onBack={() => setSellerOpen(false)} />;
-  if (customerOpen && user) return <CustomerDashboard user={user} onBack={() => setCustomerOpen(false)} />;
+  const mobileAccountNav = user ? createPortal(
+    <nav className="mobile-account-nav" aria-label="Navigation du compte">
+      <button className="nav-cta" type="button" onClick={() => { setSellerOpen(false); setCustomerOpen(true); }}><ShoppingBag size={18}/><span>Mes commandes</span></button>
+      <button className="nav-cta" type="button" onClick={() => { setCustomerOpen(false); setSellerOpen(true); }}><Store size={18}/><span>Espace vendeur</span></button>
+      <button className="nav-cta" type="button" onClick={() => void signOut()}><LogOut size={18}/><span>Quitter</span></button>
+    </nav>,
+    document.body
+  ) : null;
+
+  if (sellerOpen && user) return <>{<SellerDashboard user={user} onBack={() => setSellerOpen(false)} />}{mobileAccountNav}</>;
+  if (customerOpen && user) return <>{<CustomerDashboard user={user} onBack={() => setCustomerOpen(false)} />}{mobileAccountNav}</>;
 
   return <main>
     <header className="topbar">
@@ -194,11 +204,7 @@ export default function App() {
         </> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
-    {user && <nav className="mobile-account-nav" aria-label="Navigation du compte">
-      <button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}><ShoppingBag size={18}/><span>Mes commandes</span></button>
-      <button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}><Store size={18}/><span>Espace vendeur</span></button>
-      <button className="nav-cta" type="button" onClick={() => void signOut()}><LogOut size={18}/><span>Quitter</span></button>
-    </nav>}
+    {mobileAccountNav}
     {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
     {authError && !authOpen && <div className="auth-toast error" role="alert">{authError}</div>}
     {orderMessage && <div className="auth-toast" role="status">{orderMessage}</div>}
