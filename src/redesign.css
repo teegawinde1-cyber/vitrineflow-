@@ -150,3 +150,34 @@ footer{background:var(--ink);border-top:6px solid transparent;border-image:var(-
 }
 :root[data-theme="dark"] .mobile-account-nav{background:#171e2d;border-color:#30384b;box-shadow:0 -4px 18px #0005}
 :root[data-theme="dark"] .mobile-account-nav .nav-cta{background:transparent;color:#edf0fa}
+
+
+/* Barre de compte montée au niveau du document : visible aussi dans les espaces client et vendeur */
+@media(max-width:760px){
+  body:has(.mobile-account-nav) main{
+    padding-bottom:calc(92px + env(safe-area-inset-bottom))!important;
+  }
+  .mobile-account-nav{
+    position:fixed!important;
+    inset:auto 0 0 0!important;
+    z-index:9999!important;
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:4px!important;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom))!important;
+    background:var(--surface,#fff)!important;
+    border-top:1px solid var(--line,#e5e7eb)!important;
+    box-shadow:0 -4px 18px #00000018!important;
+  }
+  .mobile-account-nav .nav-cta{
+    display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+    gap:5px!important;min-width:0!important;min-height:58px!important;padding:5px 2px!important;
+    border:0!important;border-radius:8px!important;background:transparent!important;color:var(--ink,#172033)!important;
+    font:700 11px 'DM Sans',sans-serif!important;white-space:nowrap!important;
+  }
+  .mobile-account-nav .nav-cta svg{width:19px;height:19px;flex:none}
+}
+:root[data-theme="dark"] .mobile-account-nav{
+  background:#171e2d!important;border-color:#30384b!important;box-shadow:0 -4px 18px #0005!important;
+}
+:root[data-theme="dark"] .mobile-account-nav .nav-cta{color:#edf0fa!important}
