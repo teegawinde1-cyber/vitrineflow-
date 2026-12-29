@@ -118,7 +118,7 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
           <b>{formatPrice(order.amount_xof)} FCFA</b>
           <small>Réf. {order.id.slice(0, 8).toUpperCase()} · {formatDate(order.created_at)}</small>
         </div>
-        {order.status === "pending" && <button className="seller-order-cancel" type="button" onClick={() => void acceptOrder(order)} disabled={busyId !== null || !whatsappPhone}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <CheckCircle2 size={15}/>} Accepter la commande</button>}
+        {order.status === "pending" && <button className="seller-order-accept" type="button" onClick={() => void acceptOrder(order)} disabled={busyId !== null || !whatsappPhone}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <CheckCircle2 size={15}/>} Accepter la commande</button>}
         {order.status === "accepted" && <span className="seller-order-note"><CheckCircle2 size={15}/> Commande acceptée</span>}
       </article>)}</div>}
     <p className="seller-order-note"><Clock3 size={15}/> Une commande en attente n'est pas une preuve de paiement. Seul le fournisseur officiel pourra confirmer un paiement.</p>
