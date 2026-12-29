@@ -136,7 +136,7 @@ export default function App() {
         amount_xof: item.price_xof, currency: "XOF", status: "pending"
       });
       if (insertError) setOrderError("Impossible de créer la commande. Vérifiez la disponibilité de cette annonce.");
-      else setOrderMessage("Votre commande est enregistrée. Elle apparaît dans votre espace client, en attente de paiement.");
+      else setOrderMessage("Votre commande est enregistrée. Le vendeur doit maintenant l'accepter.");
     } catch {
       setOrderError("Connexion interrompue. Vérifiez votre espace client avant de réessayer.");
     } finally { setOrderingId(null); }
