@@ -1,7 +1,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { ArrowRight, Search, ShieldCheck, Store, ShoppingBag, UserRound, LogOut, X, Sun, Moon, Grid2X2, List } from "lucide-react";
+import { ArrowRight, Search, ShieldCheck, Store, ShoppingBag, UserRound, LogOut, X, Grid2X2, List } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import SellerDashboard from "./components/SellerDashboard";
 import CustomerDashboard from "./components/CustomerDashboard";
@@ -31,19 +31,21 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [authError, setAuthError] = useState("");
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
-    try { return localStorage.getItem("vitrineflow-theme") === "dark" ? "dark" : "light"; }
-    catch { return "light"; }
-  });
+
   const [listingView, setListingView] = useState<"grid" | "list">(() => {
     try { return localStorage.getItem("vitrineflow-listing-view") === "list" ? "list" : "grid"; }
     catch { return "grid"; }
   });
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("vitrineflow-theme", theme); } catch { /* stockage indisponible */ }
-  }, [theme]);
+    const preference = window.matchMedia("(prefers-color-scheme: dark)");
+    const applySystemTheme = () => {
+      document.documentElement.dataset.theme = preference.matches ? "dark" : "light";
+    };
+    applySystemTheme();
+    preference.addEventListener("change", applySystemTheme);
+    return () => preference.removeEventListener("change", applySystemTheme);
+  }, []);
 
   useEffect(() => {
     try { localStorage.setItem("vitrineflow-listing-view", listingView); } catch { /* stockage indisponible */ }
@@ -182,8 +184,14 @@ export default function App() {
       <a className="brand" href={import.meta.env.BASE_URL} aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
       <div className={user ? "account-actions signed-in" : "account-actions"}>
-        <button className="theme-toggle" type="button" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Activer le mode sombre" : "Activer le mode clair"} title={theme === "light" ? "Mode sombre" : "Mode clair"}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button>
-        {user ? <><span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span><button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}>Mes commandes <ShoppingBag size={15}/></button><button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}>Espace vendeur <Store size={15}/></button><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
+        {user ? <>
+          <span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span>
+          <div className="signed-in-actions">
+            <button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}><ShoppingBag size={15}/> Mes commandes</button>
+            <button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}><Store size={15}/> Espace vendeur</button>
+            <button className="nav-cta" type="button" onClick={() => void signOut()}><LogOut size={15}/> Quitter</button>
+          </div>
+        </> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
     {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
