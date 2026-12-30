@@ -149,9 +149,10 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "La vidéo dépasse la limite de 30 secondes." }, 422);
     }
 
+    const destinationPath = quarantinePath;
     const { error: finalUploadError } = await admin.storage
       .from("listing-videos")
-      .upload(finalPath, file, {
+      .upload(destinationPath, file, {
         contentType: expectedMime,
         cacheControl: "3600",
         upsert: false,
@@ -159,7 +160,7 @@ Deno.serve(async (request: Request) => {
     if (finalUploadError) throw finalUploadError;
     // Mark the object as ours only after this invocation successfully created it.
     // Otherwise cleanup could delete a pre-existing final object after an upload conflict.
-    finalPath = quarantinePath;
+    finalPath = destinationPath;
 
     const { error: rowError } = await admin.from("listing_videos").insert({
       listing_id: listingId,
