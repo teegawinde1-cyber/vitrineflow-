@@ -1,15 +1,17 @@
-name: Validate Supabase Edge Function
+name: Validate Supabase Edge Functions
 
 on:
   push:
     branches: [security-video-hardening]
     paths:
       - "supabase/functions/validate-listing-video/**"
+      - "supabase/functions/cleanup-listing-video-quarantine/**"
       - ".github/workflows/validate-edge-functions.yml"
   pull_request:
     branches: [main]
     paths:
       - "supabase/functions/validate-listing-video/**"
+      - "supabase/functions/cleanup-listing-video-quarantine/**"
       - ".github/workflows/validate-edge-functions.yml"
 
 permissions:
@@ -25,3 +27,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check video validation function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/validate-listing-video/index.ts
+      - name: Type-check quarantine cleanup function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/cleanup-listing-video-quarantine/index.ts
