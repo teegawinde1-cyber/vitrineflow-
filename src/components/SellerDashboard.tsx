@@ -146,16 +146,23 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
     if (!supabase || !videoFile || videoDuration === null) return;
     const extension = videoFile.type === "video/mp4" ? "mp4" : "webm";
     const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await supabase.storage.from("listing-videos").upload(path, videoFile, {
-      contentType: videoFile.type, cacheControl: "3600", upsert: false
+    const quarantine = supabase.storage.from("listing-video-quarantine");
+    const { error: uploadError } = await quarantine.upload(path, videoFile, {
+      contentType: videoFile.type, cacheControl: "60", upsert: false
     });
     if (uploadError) throw uploadError;
-    const { error: rowError } = await supabase.from("listing_videos").insert({
-      listing_id: listingId, owner_id: user.id, storage_path: path, duration_seconds: Number(videoDuration.toFixed(2))
-    });
-    if (rowError) {
-      await supabase.storage.from("listing-videos").remove([path]);
-      throw rowError;
+
+    try {
+      const { data, error: validationError } = await supabase.functions.invoke("validate-listing-video", {
+        body: { listingId, quarantinePath: path }
+      });
+      if (validationError) throw validationError;
+      if (!data?.success || typeof data.durationSeconds !== "number") {
+        throw new Error("La validation de la vidéo a échoué. Essayez un autre fichier MP4 ou WebM.");
+      }
+    } catch (cause) {
+      await quarantine.remove([path]);
+      throw cause;
     }
   }
 
