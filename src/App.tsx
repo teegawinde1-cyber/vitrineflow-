@@ -124,6 +124,11 @@ export default function App() {
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
+    if (authMode === "signup" && password.length < 12) {
+      setAuthError("Pour créer un compte, choisissez un mot de passe d'au moins 12 caractères.");
+      setAuthMessage("");
+      return;
+    }
     setAuthBusy(true); setAuthError(""); setAuthMessage("");
     try {
       if (authMode === "signup") {
@@ -228,7 +233,7 @@ export default function App() {
         <form onSubmit={submitAuth}>
           {authMode === "signup" && <><label>Nom affiché<input autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Votre nom"/></label><label>Numéro WhatsApp<input type="tel" autoComplete="tel" required minLength={8} maxLength={24} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+226 70 00 00 00"/><small>Indiquez votre numéro avec l’indicatif du pays. Il sera communiqué à l’acheteur uniquement après acceptation de sa commande.</small></label></>}
           <label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nom@exemple.com"/></label>
-          <label>Mot de passe<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="8 caractères minimum"/></label>
+          <label>Mot de passe<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={authMode === "signup" ? 12 : 8} value={password} onChange={event => setPassword(event.target.value)} placeholder={authMode === "signup" ? "12 caractères minimum" : "Votre mot de passe"}/>{authMode === "signup" && <small>Choisissez au moins 12 caractères. Cette exigence s'applique aux nouveaux comptes ; elle ne modifie pas les mots de passe des comptes existants.</small>}</label>
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {authMessage && <div className="form-success" role="status">{authMessage}</div>}
           <button className="primary auth-submit" type="submit" disabled={authBusy || !isSupabaseConfigured}>{authBusy ? "Patientez…" : authMode === "signup" ? "Créer mon compte" : "Me connecter"} <ArrowRight size={17}/></button>
