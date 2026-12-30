@@ -1,0 +1,36 @@
+name: Clean expired video uploads
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup-expired-video-uploads
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate cleanup secret
+        env:
+          CLEANUP_SECRET: ${{ secrets.CLEANUP_SECRET }}
+        run: |
+          if [ -z "$CLEANUP_SECRET" ]; then
+            echo "Missing CLEANUP_SECRET repository secret."
+            exit 1
+          fi
+
+      - name: Remove expired quarantine files
+        env:
+          CLEANUP_SECRET: ${{ secrets.CLEANUP_SECRET }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            --request POST \
+            --header "x-cleanup-secret: $CLEANUP_SECRET" \
+            "https://hgarovkoetesjxylgqoj.supabase.co/functions/v1/cleanup-listing-video-quarantine"
