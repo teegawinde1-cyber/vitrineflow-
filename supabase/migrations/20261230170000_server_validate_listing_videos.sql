@@ -30,21 +30,10 @@ with check (
     where l.id::text = (storage.foldername(name))[2]
       and l.owner_id = (select auth.uid())
   )
-  and name ~* ('^' || (select auth.uid())::text || '/' || (storage.foldername(name))[2] || '/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](mp4|webm)
-on storage.objects for delete to authenticated
-using (
-  bucket_id = 'listing-video-quarantine'
-  and (storage.foldername(name))[1] = (select auth.uid())::text
-  and (storage.foldername(name))[2] is not null
-  and exists (
-    select 1 from public.listings l
-    where l.id::text = (storage.foldername(name))[2]
-      and l.owner_id = (select auth.uid())
+  and name ~* (
+    '^' || (select auth.uid())::text || '/' || (storage.foldername(name))[2] ||
+    '/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](mp4|webm)$'
   )
-  and name ~* ('^' || (select auth.uid())::text || '/' || (storage.foldername(name))[2] || '/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](mp4|webm) from inserting unverified duration values into the final table.
-drop policy if exists listing_videos_insert_own on public.listing_videos;
-revoke insert on public.listing_videos from authenticated;
-)
 );
 
 create policy listing_video_quarantine_delete_own_listing
@@ -58,30 +47,9 @@ using (
     where l.id::text = (storage.foldername(name))[2]
       and l.owner_id = (select auth.uid())
   )
-);
-
--- Prevent clients from inserting unverified duration values into the final table.
-drop policy if exists listing_videos_insert_own on public.listing_videos;
-revoke insert on public.listing_videos from authenticated;
-)
-);
-
--- Prevent clients from inserting unverified duration values into the final table.
-drop policy if exists listing_videos_insert_own on public.listing_videos;
-revoke insert on public.listing_videos from authenticated;
-)
-);
-
-create policy listing_video_quarantine_delete_own_listing
-on storage.objects for delete to authenticated
-using (
-  bucket_id = 'listing-video-quarantine'
-  and (storage.foldername(name))[1] = (select auth.uid())::text
-  and (storage.foldername(name))[2] is not null
-  and exists (
-    select 1 from public.listings l
-    where l.id::text = (storage.foldername(name))[2]
-      and l.owner_id = (select auth.uid())
+  and name ~* (
+    '^' || (select auth.uid())::text || '/' || (storage.foldername(name))[2] ||
+    '/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](mp4|webm)$'
   )
 );
 
