@@ -156,7 +156,14 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       const { data, error: validationError } = await supabase.functions.invoke("validate-listing-video", {
         body: { listingId, quarantinePath: path }
       });
-      if (validationError) throw validationError;
+      if (validationError) {
+        const response = validationError.context;
+        if (response instanceof Response) {
+          const payload = await response.clone().json().catch(() => null) as { error?: string } | null;
+          throw new Error(payload?.error || "La validation serveur de la vidéo a échoué.");
+        }
+        throw validationError;
+      }
       if (!data?.success || typeof data.durationSeconds !== "number") {
         throw new Error("La validation de la vidéo a échoué. Essayez un autre fichier MP4 ou WebM.");
       }
