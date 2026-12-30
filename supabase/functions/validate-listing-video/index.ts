@@ -8,7 +8,7 @@ import { extractMediaDuration } from "npm:@supadata/media-probe@0.2.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -123,7 +123,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "La vidéo doit peser 25 Mo maximum." }, 400);
     }
 
-    const extension = quarantinePath.endsWith(".mp4") ? "mp4" : "webm";
+    const extension = quarantinePath.toLowerCase().endsWith(".mp4") ? "mp4" : "webm";
     const expectedMime = extension === "mp4" ? "video/mp4" : "video/webm";
     const signature = new Uint8Array(await file.slice(0, 16).arrayBuffer());
     if (!hasExpectedSignature(signature, expectedMime)) {
@@ -149,7 +149,6 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "La vidéo dépasse la limite de 30 secondes." }, 422);
     }
 
-    finalPath = quarantinePath;
     const { error: finalUploadError } = await admin.storage
       .from("listing-videos")
       .upload(finalPath, file, {
@@ -158,6 +157,9 @@ Deno.serve(async (request: Request) => {
         upsert: false,
       });
     if (finalUploadError) throw finalUploadError;
+    // Mark the object as ours only after this invocation successfully created it.
+    // Otherwise cleanup could delete a pre-existing final object after an upload conflict.
+    finalPath = quarantinePath;
 
     const { error: rowError } = await admin.from("listing_videos").insert({
       listing_id: listingId,
