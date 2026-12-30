@@ -1,0 +1,27 @@
+name: Validate Supabase Edge Function
+
+on:
+  push:
+    branches: [security-video-hardening]
+    paths:
+      - "supabase/functions/validate-listing-video/**"
+      - ".github/workflows/validate-edge-functions.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/validate-listing-video/**"
+      - ".github/workflows/validate-edge-functions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check video validation function
+        run: deno check --no-lock supabase/functions/validate-listing-video/index.ts
