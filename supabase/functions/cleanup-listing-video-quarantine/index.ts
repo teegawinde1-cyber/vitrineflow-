@@ -5,6 +5,7 @@ const BUCKET = "listing-video-quarantine";
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 1000;
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+const UUID_ONLY = new RegExp("^" + UUID + "$", "i");
 const QUARANTINE_PATH = new RegExp("^" + UUID + "/" + UUID + "/" + UUID + "\\.(mp4|webm)$", "i");
 
 function jsonResponse(body: Record<string, unknown>, status = 200) {
@@ -39,7 +40,7 @@ Deno.serve(async (request: Request) => {
   const candidates: string[] = [];
   let scanned = 0;
 
-  async function scanFolder(folder: string): Promise<void> {
+  async function scanFolder(folder: string, depth = 0): Promise<void> {
     let offset = 0;
     while (true) {
       const { data, error } = await admin.storage.from(BUCKET).list(folder, {
@@ -54,7 +55,10 @@ Deno.serve(async (request: Request) => {
       for (const entry of entries) {
         const fullPath = folder ? folder + "/" + entry.name : entry.name;
         if (entry.id === null) {
-          await scanFolder(fullPath);
+          // Only traverse the expected user/listing UUID hierarchy.
+          if (depth < 2 && UUID_ONLY.test(entry.name)) {
+            await scanFolder(fullPath, depth + 1);
+          }
           continue;
         }
         if (!QUARANTINE_PATH.test(fullPath)) continue;
