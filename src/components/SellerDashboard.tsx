@@ -241,7 +241,10 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
       await loadListings();
     } catch (cause) {
       if (listingId) setEditing(listingId);
-      setError(cause instanceof Error ? cause.message : "Enregistrement impossible. Réessayez.");
+      const reason = cause instanceof Error ? cause.message : "";
+      setError(reason.includes("LISTING_RATE_LIMIT_EXCEEDED")
+        ? "Vous avez atteint la limite de 10 nouvelles annonces sur 24 heures. Réessayez plus tard."
+        : reason || "Enregistrement impossible. Réessayez.");
       await loadListings();
     } finally { setBusy(false); }
   }
