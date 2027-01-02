@@ -43,9 +43,9 @@ footer{background:var(--ink);border-top:6px solid transparent;border-image:var(-
 @media(max-width:760px){
 .topbar{height:auto;min-height:60px;padding:8px 12px;gap:8px;flex-wrap:wrap}
 .account-actions{flex-wrap:wrap;justify-content:flex-end}
-.account-actions.signed-in{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-.signed-in .nav-cta{flex-direction:column-reverse;justify-content:center;gap:3px;font-size:11px;min-height:52px;background:none;color:var(--ink);padding:4px}
-.signed-in~*{ }main{padding-bottom:env(safe-area-inset-bottom)}main:has(.signed-in){padding-bottom:76px}main:has(.signed-in) .auth-toast{bottom:84px}
+.account-actions.signed-in{display:contents}.signed-in-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#fff;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.signed-in-actions .nav-cta{flex-direction:column;justify-content:center;gap:4px;font-size:11px;min-height:54px;background:none;color:var(--ink);padding:4px}
+.signed-in~*{ }main{padding-bottom:env(safe-area-inset-bottom)}main:has(.signed-in-actions){padding-bottom:calc(78px + env(safe-area-inset-bottom))}main:has(.signed-in) .auth-toast{bottom:84px}
 .topbar{backdrop-filter:none}
 .hero{padding:36px 20px}.listings-section{padding:32px 16px 48px}
 .listing-copy{width:auto}.order-cta{font-size:14px}
@@ -53,7 +53,7 @@ footer{background:var(--ink);border-top:6px solid transparent;border-image:var(-
 .seller-item-actions{padding-left:0}.seller-item-actions button{font-size:13px;flex:1;justify-content:center}.seller-refresh{font-size:0}.seller-order-accept,.seller-order-cancel,.customer-seller-contact{width:100%;margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
-.account-actions .nav-cta{font-size:13px;padding:8px 12px}@media(max-width:760px){.account-actions.signed-in .nav-cta{font-size:11px;padding:4px}}
+.account-actions .nav-cta{font-size:13px;padding:8px 12px}.signed-in-actions{display:flex;align-items:center;gap:14px}@media(max-width:760px){.signed-in-actions{gap:4px}.signed-in-actions .nav-cta{font-size:11px;padding:4px}}
 
 /* User-selectable appearance and listing layouts */
 .theme-toggle{width:42px;height:42px;flex:none;display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;cursor:pointer}
@@ -108,3 +108,76 @@ footer{background:var(--ink);border-top:6px solid transparent;border-image:var(-
 :root[data-theme="dark"] .auth-toast.error,:root[data-theme="dark"] .form-error{background:#432629;color:#ffb8b0}
 :root[data-theme="dark"] .form-success,:root[data-theme="dark"] .seller-message{background:#193b32;color:#9de3c7}
 :root[data-theme="dark"] .seller-error{background:#432629;color:#ffb8b0}
+
+/* Mobile account navigation follows the device color scheme. */
+@media(max-width:760px){
+  .account-actions.signed-in{display:contents}
+  .signed-in-actions{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--surface,#fff);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .signed-in-actions .nav-cta{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px;padding:4px;background:transparent;color:var(--ink);font-size:11px;white-space:nowrap}
+  .account-actions .user-label{display:flex;max-width:min(42vw,180px);font-size:10px;gap:5px}
+  main:has(.signed-in-actions){padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+  main:has(.signed-in-actions) .auth-toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+:root[data-theme="dark"] .signed-in-actions{background:#171e2d;border-color:#30384b}
+:root[data-theme="dark"] .signed-in-actions .nav-cta{color:#edf0fa}
+
+
+/* Final account navigation layout overrides */
+.signed-in-actions{position:static;display:flex;align-items:center;gap:14px;background:transparent;border:0;padding:0}
+@media(max-width:760px){
+  .account-actions.signed-in{display:contents}
+  .signed-in-actions{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:4px;background:var(--surface,#fff);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  .signed-in-actions .nav-cta{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:54px;padding:4px;background:transparent;color:var(--ink);font-size:11px;white-space:nowrap}
+  .account-actions .user-label{display:flex;max-width:min(42vw,180px);font-size:10px;gap:5px}
+  main:has(.signed-in-actions){padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+  main:has(.signed-in-actions) .auth-toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+:root[data-theme="dark"] .signed-in-actions{background:#171e2d;border-color:#30384b}
+:root[data-theme="dark"] .signed-in-actions .nav-cta{color:#edf0fa}
+
+
+/* Navigation mobile indépendante de l'en-tête : version structurelle */
+.mobile-account-nav{display:none}
+@media(max-width:760px){
+  .topbar .account-actions.signed-in{display:flex;align-items:center;justify-content:flex-end;flex-wrap:nowrap;min-width:0}
+  .topbar .account-actions .user-label{display:flex;max-width:42vw;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .topbar .signed-in-actions{display:none!important}
+  .mobile-account-nav{position:fixed;left:0;right:0;bottom:0;z-index:1000;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 18px #00000012}
+  .mobile-account-nav .nav-cta{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:58px;padding:5px 2px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:700 11px 'DM Sans',sans-serif;white-space:nowrap}
+  .mobile-account-nav .nav-cta svg{width:19px;height:19px;flex:none}
+  main:has(.mobile-account-nav){padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+  main:has(.mobile-account-nav) .auth-toast{bottom:calc(88px + env(safe-area-inset-bottom))}
+}
+:root[data-theme="dark"] .mobile-account-nav{background:#171e2d;border-color:#30384b;box-shadow:0 -4px 18px #0005}
+:root[data-theme="dark"] .mobile-account-nav .nav-cta{background:transparent;color:#edf0fa}
+
+
+/* Barre de compte montée au niveau du document : visible aussi dans les espaces client et vendeur */
+@media(max-width:760px){
+  body:has(.mobile-account-nav) main{
+    padding-bottom:calc(92px + env(safe-area-inset-bottom))!important;
+  }
+  .mobile-account-nav{
+    position:fixed!important;
+    inset:auto 0 0 0!important;
+    z-index:9999!important;
+    display:grid!important;
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:4px!important;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom))!important;
+    background:var(--surface,#fff)!important;
+    border-top:1px solid var(--line,#e5e7eb)!important;
+    box-shadow:0 -4px 18px #00000018!important;
+  }
+  .mobile-account-nav .nav-cta{
+    display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+    gap:5px!important;min-width:0!important;min-height:58px!important;padding:5px 2px!important;
+    border:0!important;border-radius:8px!important;background:transparent!important;color:var(--ink,#172033)!important;
+    font:700 11px 'DM Sans',sans-serif!important;white-space:nowrap!important;
+  }
+  .mobile-account-nav .nav-cta svg{width:19px;height:19px;flex:none}
+}
+:root[data-theme="dark"] .mobile-account-nav{
+  background:#171e2d!important;border-color:#30384b!important;box-shadow:0 -4px 18px #0005!important;
+}
+:root[data-theme="dark"] .mobile-account-nav .nav-cta{color:#edf0fa!important}
