@@ -39,7 +39,7 @@ Deno.serve(async (request) => {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceRoleKey) return respond({ error: "Service temporairement indisponible." }, 500);
 
-  let body: { action?: unknown; listingId?: unknown; name?: unknown; phone?: unknown; token?: unknown; orderId?: unknown; website?: unknown };
+  let body: { action?: unknown; listingId?: unknown; expectedPrice?: unknown; name?: unknown; phone?: unknown; token?: unknown; orderId?: unknown; website?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -80,10 +80,12 @@ Deno.serve(async (request) => {
   }
 
   const listingId = typeof body.listingId === "string" ? body.listingId : "";
+  const expectedPrice = typeof body.expectedPrice === "number" ? body.expectedPrice : Number.NaN;
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const phone = typeof body.phone === "string" ? normalizePhone(body.phone) : "";
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!uuidPattern.test(listingId)) return respond({ error: "Annonce invalide." }, 400);
+  if (!Number.isSafeInteger(expectedPrice) || expectedPrice <= 0) return respond({ error: "Prix de commande invalide." }, 400);
   if (name.length < 2 || name.length > 120) return respond({ error: "Saisissez un nom de 2 à 120 caractères." }, 400);
   if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) {
     return respond({ error: "Saisissez votre WhatsApp au format international, par exemple +22670000000." }, 400);
@@ -109,6 +111,9 @@ Deno.serve(async (request) => {
   if (listingError) return respond({ error: "Impossible de vérifier cette annonce." }, 500);
   if (!listing || Number(listing.price_xof) <= 0) {
     return respond({ error: "Cette annonce n'est plus disponible." }, 404);
+  }
+  if (Number(listing.price_xof) !== expectedPrice) {
+    return respond({ error: "Le prix de cette annonce a changé. Actualisez la page avant de commander." }, 409);
   }
 
   const cancellationToken = createCancellationToken();
