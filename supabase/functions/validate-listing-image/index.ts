@@ -67,7 +67,7 @@ Deno.serve(async (request) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const detected = ImageType.getType(bytes);
     const extension = quarantinePath.toLowerCase().split(".").pop();
-    const expected = extension === "jpg" ? "JPEG" : extension === "png" ? "PNG" : "WebP";
+    const expected = extension === "jpg" ? "jpeg" : extension === "png" ? "png" : "webp";
     if (detected !== expected) return respond({ error: "Le contenu du fichier ne correspond pas à son format annoncé." }, 415);
 
     const info = ImageType.info(bytes);
