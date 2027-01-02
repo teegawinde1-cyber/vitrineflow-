@@ -28,7 +28,12 @@ function createCancellationToken() {
 }
 
 function normalizePhone(value: string) {
-  return value.trim().replace(/[\s().-]/g, "");
+  const compact = value.trim().replace(/[\s().-]/g, "");
+  // Burkina Faso national numbers contain exactly 8 digits.
+  if (/^[0-9]{8}$/.test(compact)) return `+226${compact}`;
+  if (/^00226[0-9]{8}$/.test(compact)) return `+${compact.slice(2)}`;
+  if (/^226[0-9]{8}$/.test(compact)) return `+${compact}`;
+  return compact;
 }
 
 Deno.serve(async (request) => {
