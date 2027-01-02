@@ -25,6 +25,10 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtextextended(new.owner_id::text, 0));
 
+  delete from public.listing_creation_events
+   where owner_id = new.owner_id
+     and created_at < now() - interval '24 hours';
+
   select count(*)::integer
     into recent_count
     from public.listing_creation_events
