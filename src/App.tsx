@@ -17,6 +17,7 @@ export default function App() {
   const [selected, setSelected] = useState<Listing | null>(null);
   const [error, setError] = useState("");
   const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<{ display_name: string; business_name: string | null; navigation_display: "personal" | "business" | "both" } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [sellerOpen, setSellerOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -65,6 +66,18 @@ export default function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
+
+
+  useEffect(() => {
+    if (!supabase || !user) { setProfile(null); return; }
+    let active = true;
+    void supabase.from("profiles")
+      .select("display_name,business_name,navigation_display")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => { if (active) setProfile(data ?? null); });
+    return () => { active = false; };
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -256,7 +269,7 @@ export default function App() {
     else setAuthMessage("Vous êtes déconnecté.");
   }
 
-  if (sellerOpen && user) return <SellerDashboard user={user} onBack={() => setSellerOpen(false)} />;
+  if (sellerOpen && user) return <SellerDashboard user={user} onBack={() => setSellerOpen(false)} onProfileUpdate={next => setProfile(current => current ? { ...current, ...next } : { display_name: String(user.user_metadata?.display_name || ""), ...next })} />;
   if (customerOpen && user) return <CustomerDashboard user={user} onBack={() => setCustomerOpen(false)} />;
 
   return <main>
@@ -265,7 +278,7 @@ export default function App() {
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
       <div className={user ? "account-actions signed-in" : "account-actions"}>
         <button className="theme-toggle" type="button" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Activer le mode sombre" : "Activer le mode clair"} title={theme === "light" ? "Mode sombre" : "Mode clair"}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button>
-        {user ? <><span className="user-label"><UserRound size={15}/> {user.user_metadata?.display_name || user.email}</span><button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}>Mes commandes <ShoppingBag size={15}/></button><button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}>Espace vendeur <Store size={15}/></button><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
+        {user ? <><span className="user-label"><UserRound size={15}/> {(() => { const personal = profile?.display_name || String(user.user_metadata?.display_name || user.email || "Mon compte"); const business = profile?.business_name?.trim(); if (business && profile?.navigation_display === "business") return business; if (business && profile?.navigation_display === "both") return `${business} · ${personal}`; return personal; })()}</span><button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}>Mes commandes <ShoppingBag size={15}/></button><button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}>Espace vendeur <Store size={15}/></button><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
     {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
