@@ -299,7 +299,7 @@ export default function App() {
         <p>Pour « {guestOrderItem.title} » · {new Intl.NumberFormat("fr-FR").format(guestOrderItem.price_xof)} FCFA</p>
         <form onSubmit={submitGuestOrder}>
           <label>Votre nom<input autoComplete="name" required minLength={2} maxLength={120} value={guestName} onChange={event => setGuestName(event.target.value)} placeholder="Votre nom"/></label>
-          <label>Votre numéro WhatsApp<input type="tel" autoComplete="tel" required minLength={9} maxLength={20} value={guestPhone} onChange={event => setGuestPhone(event.target.value)} placeholder="+226 70 00 00 00"/><small>Utilisez le format international avec l’indicatif du pays. Le numéro sera visible uniquement par le vendeur de cette commande. Il n’est pas vérifié automatiquement.</small></label>
+          <label>Votre numéro WhatsApp<input type="tel" autoComplete="tel" required minLength={8} maxLength={20} value={guestPhone} onChange={event => setGuestPhone(event.target.value)} placeholder="70 00 00 00"/><small>Pour un numéro burkinabè, saisissez les 8 chiffres. L’indicatif +226 sera ajouté automatiquement. Le numéro sera visible uniquement par le vendeur de cette commande. Il n’est pas vérifié automatiquement.</small></label>
           {guestError && <div className="form-error" role="alert">{guestError}</div>}
           <button className="primary auth-submit" type="submit" disabled={guestBusy || !isSupabaseConfigured}>{guestBusy ? "Enregistrement…" : "Confirmer la commande"} <ArrowRight size={17}/></button>
         </form>
