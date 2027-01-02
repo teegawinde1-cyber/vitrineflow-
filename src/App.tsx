@@ -204,39 +204,49 @@ export default function App() {
     if (!supabase || !guestOrderItem) return;
     setGuestBusy(true);
     setGuestError("");
-    const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
-      body: { action: "create", listingId: guestOrderItem.id, expectedPrice: guestOrderItem.price_xof, name: guestName.trim(), phone: guestPhone.trim() }
-    });
-    const result = data as { success?: boolean; orderId?: string; cancellationToken?: string; error?: string } | null;
-    if (invokeError || !result?.success || !result.orderId || !result.cancellationToken) {
-      setGuestError(result?.error || "Impossible d'enregistrer votre commande. Réessayez.");
-    } else {
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
+        body: { action: "create", listingId: guestOrderItem.id, expectedPrice: guestOrderItem.price_xof, name: guestName.trim(), phone: guestPhone.trim() }
+      });
+      const result = data as { success?: boolean; orderId?: string; cancellationToken?: string; error?: string } | null;
+      if (invokeError || !result?.success || !result.orderId || !result.cancellationToken) {
+        setGuestError(result?.error || "Impossible d'enregistrer votre commande. Vérifiez votre connexion et réessayez.");
+        return;
+      }
       const cancelLink = window.location.origin + import.meta.env.BASE_URL
         + "#annuler-commande=" + result.orderId + "." + result.cancellationToken;
       setGuestCancelLink(cancelLink);
       setOrderMessage("Votre commande est enregistrée. Le vendeur pourra vous contacter sur WhatsApp.");
       setGuestOrderItem(null);
+    } catch {
+      setGuestError("La connexion a été interrompue. Votre commande n'a pas pu être confirmée. Vérifiez votre espace avant de réessayer.");
+    } finally {
+      setGuestBusy(false);
     }
-    setGuestBusy(false);
   }
 
   async function cancelGuestOrder() {
     if (!supabase || !cancelOrderRequest) return;
     setCancelBusy(true);
     setCancelMessage("");
-    const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
-      body: { action: "cancel", orderId: cancelOrderRequest.orderId, token: cancelOrderRequest.token }
-    });
-    const result = data as { success?: boolean; error?: string } | null;
-    if (invokeError || !result?.success) {
-      setCancelMessage(result?.error || "Impossible d'annuler cette commande. Le lien peut être expiré ou la commande déjà acceptée.");
-    } else {
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
+        body: { action: "cancel", orderId: cancelOrderRequest.orderId, token: cancelOrderRequest.token }
+      });
+      const result = data as { success?: boolean; error?: string } | null;
+      if (invokeError || !result?.success) {
+        setCancelMessage(result?.error || "Impossible d'annuler cette commande. Vérifiez votre connexion, puis réessayez.");
+        return;
+      }
       setOrderMessage("Votre commande sans compte a bien été annulée.");
       setCancelMessage("");
       setCancelOrderRequest(null);
       window.location.hash = "";
+    } catch {
+      setCancelMessage("La connexion a été interrompue. L'annulation n'a pas pu être confirmée. Vérifiez le statut de la commande avant de réessayer.");
+    } finally {
+      setCancelBusy(false);
     }
-    setCancelBusy(false);
   }
 
   async function signOut() {
