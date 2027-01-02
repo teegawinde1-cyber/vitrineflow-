@@ -72,7 +72,7 @@ Deno.serve(async (request) => {
 
     const info = ImageType.info(bytes);
     if (!info || info.width < 1 || info.height < 1 || info.width * info.height > MAX_PIXELS) {
-      return respond({ error: "Dimensions de photo non autorisées (maximum 25 mégapixels)." }, 422);
+      return respond({ error: "Cette photo ne peut pas être traitée. Essayez une autre image de 5 Mo maximum." }, 422);
     }
     if (info.frameCount !== 1) {
       return respond({ error: "Les images animées ne sont pas acceptées. Envoyez une photo fixe." }, 415);
