@@ -28,7 +28,7 @@ function createCancellationToken() {
 }
 
 function normalizePhone(value: string) {
-  return value.trim().replace(/[\\s().-]/g, "");
+  return value.trim().replace(/[\s().-]/g, "");
 }
 
 Deno.serve(async (request) => {
@@ -85,7 +85,7 @@ Deno.serve(async (request) => {
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!uuidPattern.test(listingId)) return respond({ error: "Annonce invalide." }, 400);
   if (name.length < 2 || name.length > 120) return respond({ error: "Saisissez un nom de 2 à 120 caractères." }, 400);
-  if (!/^\\+[1-9][0-9]{7,14}$/.test(phone)) {
+  if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) {
     return respond({ error: "Saisissez votre WhatsApp au format international, par exemple +22670000000." }, 400);
   }
 
