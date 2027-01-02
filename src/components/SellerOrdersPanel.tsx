@@ -33,7 +33,7 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
     setError("");
     const { data, error: queryError } = await supabase
       .from("orders")
-      .select("id,listing_id,amount_xof,status,created_at,listings(title)")
+      .select("id,listing_id,buyer_name,buyer_phone,amount_xof,status,created_at,listings(title)")
       .eq("seller_id", sellerId)
       .order("created_at", { ascending: false });
     const { data: profile, error: profileError } = await supabase.from("profiles").select("phone").eq("id", sellerId).maybeSingle();
