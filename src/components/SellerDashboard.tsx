@@ -181,15 +181,29 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
         const file = photos[index];
         const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
         const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
-          contentType: file.type, cacheControl: "3600", upsert: false
+        const quarantine = supabase.storage.from("listing-image-quarantine");
+        const { error: uploadError } = await quarantine.upload(path, file, {
+          contentType: file.type, cacheControl: "60", upsert: false
         });
         if (uploadError) throw uploadError;
-        uploadedPaths.push(path);
-        const { error: rowError } = await supabase.from("listing_images").insert({
-          listing_id: listingId, owner_id: user.id, storage_path: path, position: existingPhotoCount + index
-        });
-        if (rowError) throw rowError;
+        try {
+          const { data, error: validationError } = await supabase.functions.invoke("validate-listing-image", {
+            body: { listingId, quarantinePath: path, position: existingPhotoCount + index }
+          });
+          if (validationError) {
+            const response = validationError.context;
+            if (response instanceof Response) {
+              const payload = await response.clone().json().catch(() => null) as { error?: string } | null;
+              throw new Error(payload?.error || "La validation serveur de la photo a échoué.");
+            }
+            throw validationError;
+          }
+          if (!data?.success) throw new Error("La validation de la photo a échoué. Essayez un autre fichier.");
+          uploadedPaths.push(path);
+        } catch (cause) {
+          await quarantine.remove([path]);
+          throw cause;
+        }
       }
     } catch (cause) {
       if (uploadedPaths.length) {
