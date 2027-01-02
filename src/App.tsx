@@ -109,7 +109,7 @@ export default function App() {
 
   useEffect(() => {
     const readGuestCancelLink = () => {
-      const match = window.location.hash.match(/^#annuler-commande=([0-9a-f-]{36})\\.([a-f0-9]{64})$/i);
+      const match = window.location.hash.match(/^#annuler-commande=([0-9a-f-]{36})\.([a-f0-9]{64})$/i);
       if (match) setCancelOrderRequest({ orderId: match[1], token: match[2] });
     };
     readGuestCancelLink();
