@@ -17,7 +17,7 @@ const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxFileSize = 5 * 1024 * 1024;
 const maxVideoSize = 25 * 1024 * 1024;
 
-export default function SellerDashboard({ user, onBack }: { user: User; onBack: () => void }) {
+export default function SellerDashboard({ user, onBack, onProfileUpdate }: { user: User; onBack: () => void; onProfileUpdate: (profile: { business_name: string | null; navigation_display: "personal" | "business" | "both" }) => void }) {
   const [listings, setListings] = useState<SellerListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -32,6 +32,45 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
   const [existingPhotoCount, setExistingPhotoCount] = useState(0);
   const [showForm, setShowForm] = useState(false);
+  const [businessName, setBusinessName] = useState("");
+  const [navigationDisplay, setNavigationDisplay] = useState<"personal" | "business" | "both">("personal");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const [profileError, setProfileError] = useState("");
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    void supabase.from("profiles").select("business_name,navigation_display").eq("id", user.id).maybeSingle()
+      .then(({ data, error: profileLoadError }) => {
+        if (!active) return;
+        if (profileLoadError) setProfileError("Impossible de charger les informations de votre boutique.");
+        else {
+          setBusinessName(data?.business_name ?? "");
+          setNavigationDisplay(data?.navigation_display === "business" || data?.navigation_display === "both" ? data.navigation_display : "personal");
+        }
+      });
+    return () => { active = false; };
+  }, [user.id]);
+
+  async function saveProfileSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setProfileBusy(true); setProfileError(""); setProfileMessage("");
+    const normalizedBusinessName = businessName.trim();
+    try {
+      const { data, error: updateError } = await supabase.from("profiles")
+        .update({ business_name: normalizedBusinessName || null, navigation_display: navigationDisplay, updated_at: new Date().toISOString() })
+        .eq("id", user.id)
+        .select("business_name,navigation_display")
+        .single();
+      if (updateError) throw updateError;
+      onProfileUpdate({ business_name: data.business_name, navigation_display: data.navigation_display });
+      setProfileMessage("Les informations de votre navigation ont été enregistrées.");
+    } catch {
+      setProfileError("Impossible d'enregistrer ces informations. Vérifiez votre connexion et réessayez.");
+    } finally { setProfileBusy(false); }
+  }
 
   async function loadListings() {
     if (!supabase) return;
@@ -337,6 +376,22 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
         <div><span className="eyebrow">VOTRE ACTIVITÉ</span><h1>Mes annonces</h1><p>Créez et gérez votre vitrine en quelques instants.</p></div>
         <button className="primary" type="button" onClick={() => { resetForm(); setShowForm(true); setError(""); setMessage(""); }}><Plus size={18}/> Nouvelle annonce</button>
       </div>
+      <section className="seller-profile-card">
+        <div><h2>Nom de votre boutique</h2><p>Choisissez le nom qui apparaîtra dans la navigation de votre compte.</p></div>
+        <form onSubmit={event => void saveProfileSettings(event)}>
+          <label>Nom de la boutique ou de l'entreprise<input type="text" maxLength={120} value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="Ex. Boutique Wendkouni"/></label>
+          <label>Afficher dans la navigation
+            <select value={navigationDisplay} onChange={event => setNavigationDisplay(event.target.value as "personal" | "business" | "both")}>
+              <option value="personal">Mon nom personnel uniquement</option>
+              <option value="business">Le nom de ma boutique uniquement</option>
+              <option value="both">Les deux noms</option>
+            </select>
+          </label>
+          {profileError && <p className="seller-error" role="alert">{profileError}</p>}
+          {profileMessage && <p className="seller-message" role="status">{profileMessage}</p>}
+          <button className="seller-save" type="submit" disabled={profileBusy}>{profileBusy ? "Enregistrement…" : "Enregistrer les préférences"}</button>
+        </form>
+      </section>
       <SellerOrdersPanel sellerId={user.id} />
       <div className="seller-stats">
         <div><span>Annonces au total</span><b>{listings.length}</b></div>
