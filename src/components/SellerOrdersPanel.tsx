@@ -5,6 +5,8 @@ import { supabase } from "../lib/supabase";
 type SellerOrder = {
   id: string;
   listing_id: string;
+  buyer_name: string | null;
+  buyer_phone: string | null;
   amount_xof: number;
   status: "pending" | "accepted" | "paid" | "cancelled" | "refunded";
   created_at: string;
@@ -116,6 +118,8 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
         <div className="seller-order-main">
           <div className="seller-item-title"><h3>{order.listings?.title ?? "Annonce indisponible"}</h3><span className={`status-pill ${order.status === "paid" ? "published" : order.status === "pending" ? "draft" : "archived"}`}>{statusLabel[order.status]}</span></div>
           <b>{formatPrice(order.amount_xof)} FCFA</b>
+          {order.buyer_name && <div className="seller-order-note"><b>Acheteur :</b> {order.buyer_name}</div>}
+          {order.buyer_phone && <div className="seller-order-note"><b>WhatsApp :</b> <a href={`https://wa.me/${order.buyer_phone.replace(/\\D/g, "")}`} target="_blank" rel="noopener noreferrer">{order.buyer_phone}</a></div>}
           <small>Réf. {order.id.slice(0, 8).toUpperCase()} · {formatDate(order.created_at)}</small>
         </div>
         {order.status === "pending" && <button className="seller-order-accept" type="button" onClick={() => void acceptOrder(order)} disabled={busyId !== null || !whatsappPhone}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <CheckCircle2 size={15}/>} Accepter la commande</button>}
