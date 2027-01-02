@@ -18,7 +18,7 @@ alter table public.orders
       and buyer_name is not null
       and length(btrim(buyer_name)) between 2 and 120
       and buyer_phone is not null
-      and buyer_phone ~ '^\\+[1-9][0-9]{7,14}$'
+      and buyer_phone ~ '^\+[1-9][0-9]{7,14}$'
       and guest_cancel_token_hash is not null
       and guest_cancel_token_hash ~ '^[a-f0-9]{64}$')
   );
