@@ -1,7 +1,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { ArrowRight, Search, ShieldCheck, Store, ShoppingBag, UserRound, LogOut, X, Sun, Moon, Grid2X2, List } from "lucide-react";
+import { ArrowRight, Search, ShieldCheck, Store, ShoppingBag, LogOut, X, Sun, Moon, Grid2X2, List } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import SellerDashboard from "./components/SellerDashboard";
 import CustomerDashboard from "./components/CustomerDashboard";
