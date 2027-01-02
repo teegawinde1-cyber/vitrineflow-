@@ -23,6 +23,15 @@ export default function App() {
   const [orderMessage, setOrderMessage] = useState("");
   const [orderError, setOrderError] = useState("");
   const [orderingId, setOrderingId] = useState<string | null>(null);
+  const [guestOrderItem, setGuestOrderItem] = useState<Listing | null>(null);
+  const [guestName, setGuestName] = useState("");
+  const [guestPhone, setGuestPhone] = useState("");
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestError, setGuestError] = useState("");
+  const [guestCancelLink, setGuestCancelLink] = useState("");
+  const [cancelOrderRequest, setCancelOrderRequest] = useState<{ orderId: string; token: string } | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelMessage, setCancelMessage] = useState("");
   const [authMode, setAuthMode] = useState<AuthMode>("signin");
   const [displayName, setDisplayName] = useState("");
   const [phone, setPhone] = useState("");
@@ -99,6 +108,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const readGuestCancelLink = () => {
+      const match = window.location.hash.match(/^#annuler-commande=([0-9a-f-]{36})\.([a-f0-9]{64})$/i);
+      if (match) setCancelOrderRequest({ orderId: match[1], token: match[2] });
+    };
+    readGuestCancelLink();
+    window.addEventListener("hashchange", readGuestCancelLink);
+    return () => window.removeEventListener("hashchange", readGuestCancelLink);
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setAuthOpen(false); setSelected(null); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -124,6 +143,11 @@ export default function App() {
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
+    if (authMode === "signup" && password.length < 12) {
+      setAuthError("Pour créer un compte, choisissez un mot de passe d'au moins 12 caractères.");
+      setAuthMessage("");
+      return;
+    }
     setAuthBusy(true); setAuthError(""); setAuthMessage("");
     try {
       if (authMode === "signup") {
@@ -150,21 +174,69 @@ export default function App() {
   }
 
   async function createOrder(item: Listing) {
-    if (!user || !supabase) { openAuth("signin"); return; }
-    if (item.owner_id === user.id || item.price_xof <= 0) return;
-    const confirmed = window.confirm("Créer une commande pour « " + item.title + " » au prix de " + new Intl.NumberFormat("fr-FR").format(item.price_xof) + " FCFA ?\n\nLa commande sera enregistrée en attente. Aucun paiement ne sera prélevé pour le moment.");
-    if (!confirmed) return;
-    setOrderError(""); setOrderMessage(""); setOrderingId(item.id);
-    try {
-      const { error: insertError } = await supabase.from("orders").insert({
-        listing_id: item.id, buyer_id: user.id, seller_id: item.owner_id,
-        amount_xof: item.price_xof, currency: "XOF", status: "pending"
-      });
-      if (insertError) setOrderError("Impossible de créer la commande. Vérifiez la disponibilité de cette annonce.");
-      else setOrderMessage("Votre commande est enregistrée. Le vendeur doit maintenant l'accepter.");
-    } catch {
-      setOrderError("Connexion interrompue. Vérifiez votre espace client avant de réessayer.");
-    } finally { setOrderingId(null); }
+    if (!supabase) return;
+    if (user) {
+      if (item.owner_id === user.id || item.price_xof <= 0) return;
+      const confirmed = window.confirm("Créer une commande pour « " + item.title + " » au prix de " + new Intl.NumberFormat("fr-FR").format(item.price_xof) + " FCFA ?\\n\\nLa commande sera enregistrée en attente. Aucun paiement ne sera prélevé pour le moment.");
+      if (!confirmed) return;
+      setOrderError(""); setOrderMessage(""); setOrderingId(item.id);
+      try {
+        const { error: insertError } = await supabase.from("orders").insert({
+          listing_id: item.id, buyer_id: user.id, seller_id: item.owner_id,
+          amount_xof: item.price_xof, currency: "XOF", status: "pending"
+        });
+        if (insertError) setOrderError("Impossible de créer la commande. Vérifiez la disponibilité de cette annonce.");
+        else setOrderMessage("Votre commande est enregistrée. Le vendeur doit maintenant l'accepter.");
+      } catch {
+        setOrderError("Connexion interrompue. Vérifiez votre espace client avant de réessayer.");
+      } finally { setOrderingId(null); }
+      return;
+    }
+    setGuestError("");
+    setGuestCancelLink("");
+    setGuestName("");
+    setGuestPhone("");
+    setGuestOrderItem(item);
+  }
+
+  async function submitGuestOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !guestOrderItem) return;
+    setGuestBusy(true);
+    setGuestError("");
+    const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
+      body: { action: "create", listingId: guestOrderItem.id, expectedPrice: guestOrderItem.price_xof, name: guestName.trim(), phone: guestPhone.trim() }
+    });
+    const result = data as { success?: boolean; orderId?: string; cancellationToken?: string; error?: string } | null;
+    if (invokeError || !result?.success || !result.orderId || !result.cancellationToken) {
+      setGuestError(result?.error || "Impossible d'enregistrer votre commande. Réessayez.");
+    } else {
+      const cancelLink = window.location.origin + import.meta.env.BASE_URL
+        + "#annuler-commande=" + result.orderId + "." + result.cancellationToken;
+      setGuestCancelLink(cancelLink);
+      setOrderMessage("Votre commande est enregistrée. Le vendeur pourra vous contacter sur WhatsApp.");
+      setGuestOrderItem(null);
+    }
+    setGuestBusy(false);
+  }
+
+  async function cancelGuestOrder() {
+    if (!supabase || !cancelOrderRequest) return;
+    setCancelBusy(true);
+    setCancelMessage("");
+    const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
+      body: { action: "cancel", orderId: cancelOrderRequest.orderId, token: cancelOrderRequest.token }
+    });
+    const result = data as { success?: boolean; error?: string } | null;
+    if (invokeError || !result?.success) {
+      setCancelMessage(result?.error || "Impossible d'annuler cette commande. Le lien peut être expiré ou la commande déjà acceptée.");
+    } else {
+      setOrderMessage("Votre commande sans compte a bien été annulée.");
+      setCancelMessage("");
+      setCancelOrderRequest(null);
+      window.location.hash = "";
+    }
+    setCancelBusy(false);
   }
 
   async function signOut() {
@@ -189,6 +261,7 @@ export default function App() {
     {authMessage && <div className="auth-toast" role="status">{authMessage}</div>}
     {authError && !authOpen && <div className="auth-toast error" role="alert">{authError}</div>}
     {orderMessage && <div className="auth-toast" role="status">{orderMessage}</div>}
+    {guestCancelLink && <div className="auth-toast" role="status">Conservez ce lien privé pour annuler votre commande si nécessaire : <a href={guestCancelLink}>Lien sécurisé d’annulation</a></div>}
     {orderError && <div className="auth-toast error" role="alert">{orderError}</div>}
     <section className="hero">
       <div className="hero-copy">
@@ -203,7 +276,7 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><div className="listing-toolbar"><span className="section-note"><Search size={16}/> Explorez les offres locales</span><div className="view-switch" role="group" aria-label="Mode d'affichage des annonces"><button type="button" className={listingView === "grid" ? "active" : ""} onClick={() => setListingView("grid")} aria-label="Afficher les annonces en grille" aria-pressed={listingView === "grid"}><Grid2X2 size={16}/> Grille</button><button type="button" className={listingView === "list" ? "active" : ""} onClick={() => setListingView("list")} aria-label="Afficher les annonces en liste" aria-pressed={listingView === "list"}><List size={17}/> Liste</button></div></div></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="listing-grid" role="status" aria-label="Chargement des annonces">{[0, 1, 2].map(n => <div className="skeleton" key={n}/>)}</div> : listings.length ? <div className={`listing-grid ${listingView === "list" ? "list-view" : ""}`}>{listings.map(item => <article className="listing" key={item.id}><button type="button" className="listing-icon" onClick={() => setSelected(item)} aria-label={`Voir ${item.title}`}>{item.images[0] ? <img src={item.images[0]} alt={item.title} loading="lazy"/> : <Store size={34}/>}</button><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b><button type="button" className="details-link" onClick={() => setSelected(item)}>{item.video_url ? "Voir les détails et la vidéo" : "Voir les détails"}</button>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Se connecter pour commander"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="listing-grid" role="status" aria-label="Chargement des annonces">{[0, 1, 2].map(n => <div className="skeleton" key={n}/>)}</div> : listings.length ? <div className={`listing-grid ${listingView === "list" ? "list-view" : ""}`}>{listings.map(item => <article className="listing" key={item.id}><button type="button" className="listing-icon" onClick={() => setSelected(item)} aria-label={`Voir ${item.title}`}>{item.images[0] ? <img src={item.images[0]} alt={item.title} loading="lazy"/> : <Store size={34}/>}</button><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b><button type="button" className="details-link" onClick={() => setSelected(item)}>{item.video_url ? "Voir les détails et la vidéo" : "Voir les détails"}</button>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Commander sans compte"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
@@ -215,7 +288,30 @@ export default function App() {
         <b className="detail-price">{new Intl.NumberFormat("fr-FR").format(selected.price_xof)} FCFA</b>
         {selected.video_url && <video className="listing-video" src={selected.video_url} controls preload="metadata" playsInline aria-label={`Vidéo de ${selected.title}`} />}
         <p className="description">{selected.description}</p>
-        {user?.id === selected.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" disabled={orderingId === selected.id || selected.price_xof <= 0} onClick={() => { const item = selected; setSelected(null); void createOrder(item); }}>{selected.price_xof <= 0 ? "Prix non disponible" : user ? "Commander" : "Se connecter pour commander"}</button>}
+        {user?.id === selected.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" disabled={orderingId === selected.id || selected.price_xof <= 0} onClick={() => { const item = selected; setSelected(null); void createOrder(item); }}>{selected.price_xof <= 0 ? "Prix non disponible" : user ? "Commander" : "Commander sans compte"}</button>}
+      </section>
+    </div>}
+    {guestOrderItem && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !guestBusy) setGuestOrderItem(null); }}>
+      <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="guest-order-title">
+        <button className="modal-close" type="button" aria-label="Fermer" disabled={guestBusy} onClick={() => setGuestOrderItem(null)}><X size={20}/></button>
+        <span className="eyebrow">COMMANDE SANS COMPTE</span>
+        <h2 id="guest-order-title">Vos coordonnées</h2>
+        <p>Pour « {guestOrderItem.title} » · {new Intl.NumberFormat("fr-FR").format(guestOrderItem.price_xof)} FCFA</p>
+        <form onSubmit={submitGuestOrder}>
+          <label>Votre nom<input autoComplete="name" required minLength={2} maxLength={120} value={guestName} onChange={event => setGuestName(event.target.value)} placeholder="Votre nom"/></label>
+          <label>Votre numéro WhatsApp<input type="tel" autoComplete="tel" required minLength={8} maxLength={20} value={guestPhone} onChange={event => setGuestPhone(event.target.value)} placeholder="70 00 00 00"/><small>Pour un numéro burkinabè, saisissez les 8 chiffres. L’indicatif +226 sera ajouté automatiquement. Le numéro sera visible uniquement par le vendeur de cette commande. Il n’est pas vérifié automatiquement.</small></label>
+          {guestError && <div className="form-error" role="alert">{guestError}</div>}
+          <button className="primary auth-submit" type="submit" disabled={guestBusy || !isSupabaseConfigured}>{guestBusy ? "Enregistrement…" : "Confirmer la commande"} <ArrowRight size={17}/></button>
+        </form>
+      </section>
+    </div>}
+    {cancelOrderRequest && <div className="modal-backdrop" role="presentation">
+      <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="guest-cancel-title">
+        <span className="eyebrow">GESTION DE COMMANDE</span>
+        <h2 id="guest-cancel-title">Annuler cette commande ?</h2>
+        <p>Ce lien permet d’annuler uniquement la commande associée, tant qu’elle est encore en attente.</p>
+        {cancelMessage && <div className={cancelMessage.startsWith("Votre commande") ? "form-success" : "form-error"} role="status">{cancelMessage}</div>}
+        <button className="primary auth-submit" type="button" onClick={() => void cancelGuestOrder()} disabled={cancelBusy}>{cancelBusy ? "Annulation…" : "Confirmer l’annulation"} <ArrowRight size={17}/></button>
       </section>
     </div>}
     {authOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
@@ -228,7 +324,7 @@ export default function App() {
         <form onSubmit={submitAuth}>
           {authMode === "signup" && <><label>Nom affiché<input autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Votre nom"/></label><label>Numéro WhatsApp<input type="tel" autoComplete="tel" required minLength={8} maxLength={24} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+226 70 00 00 00"/><small>Indiquez votre numéro avec l’indicatif du pays. Il sera communiqué à l’acheteur uniquement après acceptation de sa commande.</small></label></>}
           <label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nom@exemple.com"/></label>
-          <label>Mot de passe<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="8 caractères minimum"/></label>
+          <label>Mot de passe<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} required minLength={authMode === "signup" ? 12 : 8} value={password} onChange={event => setPassword(event.target.value)} placeholder={authMode === "signup" ? "12 caractères minimum" : "Votre mot de passe"}/>{authMode === "signup" && <small>Choisissez au moins 12 caractères. Cette exigence s'applique aux nouveaux comptes ; elle ne modifie pas les mots de passe des comptes existants.</small>}</label>
           {authError && <div className="form-error" role="alert">{authError}</div>}
           {authMessage && <div className="form-success" role="status">{authMessage}</div>}
           <button className="primary auth-submit" type="submit" disabled={authBusy || !isSupabaseConfigured}>{authBusy ? "Patientez…" : authMode === "signup" ? "Créer mon compte" : "Me connecter"} <ArrowRight size={17}/></button>

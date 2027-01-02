@@ -28,7 +28,7 @@
 .seller-phone-controls input{flex:1;min-width:170px;border:1px solid #d0d5dd;border-radius:8px;padding:10px 12px;font:13px 'DM Sans',sans-serif}
 .seller-phone-controls button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:#172033;color:#fff;padding:10px 13px;font:700 11px 'DM Sans',sans-serif;cursor:pointer}
 .seller-phone-controls button:disabled{opacity:.6}
-.seller-order-accept{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 12px;border:1px solid #b7e3d2;background:#eaf7f2;color:#14805e;border-radius:9px;font:700 11px 'DM Sans',sans-serif;cursor:pointer}
+.seller-order-accept{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 12px;border:1px solid #b7e3d2;background:#eaf7f2;color:#14805e;border-radius:9px;font:700 11px 'DM Sans',sans-serif;cursor:pointer}.seller-order-whatsapp{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:fit-content;min-height:42px;padding:9px 13px;border:1px solid #a8dfbd;background:#e9f8ef;color:#147a43;border-radius:9px;text-decoration:none;font:700 11px 'DM Sans',sans-serif}.seller-order-whatsapp:hover{background:#d9f2e3}
 .seller-order-accept:disabled{opacity:.55;cursor:not-allowed}
 .customer-seller-contact{display:grid;gap:7px;width:100%;margin-left:55px;padding:12px;background:#eaf7f2;border:1px solid #cdebdc;border-radius:9px;color:#176b50;font-size:11px}
 .customer-seller-contact a{justify-self:start;color:#fff;background:#14805e;border-radius:7px;padding:9px 12px;text-decoration:none;font-weight:700}
