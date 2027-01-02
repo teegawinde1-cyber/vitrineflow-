@@ -99,6 +99,9 @@ Deno.serve(async (request) => {
     return respond({ success: true });
   } catch (error) {
     if (finalPath) await admin.storage.from("listing-images").remove([finalPath]);
+    if (error instanceof Error && error.message.includes("LISTING_IMAGE_LIMIT_EXCEEDED")) {
+      return respond({ error: "Une annonce peut contenir six photos maximum." }, 409);
+    }
     console.error("Échec de validation photo:", error instanceof Error ? error.message : "erreur inconnue");
     return respond({ error: "Impossible de valider ou d'enregistrer cette photo. Réessayez." }, 500);
   } finally {
