@@ -35,3 +35,10 @@
 @media(max-width:760px){.seller-phone-controls{display:grid;grid-template-columns:1fr}.customer-seller-contact{margin-left:0}.seller-order-accept{margin-left:52px}}
 
 @media(max-width:760px){.seller-profile-card{grid-template-columns:1fr;gap:16px}}
+
+
+/* En-tête mobile : le thème reste en haut, près du logo. */
+.theme-toggle{width:38px;height:38px;flex:none;display:inline-grid;place-items:center;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;cursor:pointer}
+.theme-toggle:hover{background:#f7f8fb;border-color:#cfd5df}
+.listing-seller-name{display:block;margin:0 0 8px;color:#667085;font-size:11px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
+@media(max-width:760px){.theme-toggle{margin-left:auto}.topbar{align-items:center}.account-actions{width:100%}}
