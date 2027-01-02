@@ -205,7 +205,7 @@ export default function App() {
     setGuestBusy(true);
     setGuestError("");
     const { data, error: invokeError } = await supabase.functions.invoke("guest-orders", {
-      body: { action: "create", listingId: guestOrderItem.id, name: guestName.trim(), phone: guestPhone.trim() }
+      body: { action: "create", listingId: guestOrderItem.id, expectedPrice: guestOrderItem.price_xof, name: guestName.trim(), phone: guestPhone.trim() }
     });
     const result = data as { success?: boolean; orderId?: string; cancellationToken?: string; error?: string } | null;
     if (invokeError || !result?.success || !result.orderId || !result.cancellationToken) {
