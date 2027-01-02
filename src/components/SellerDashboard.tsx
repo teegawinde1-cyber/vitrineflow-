@@ -162,26 +162,34 @@ export default function SellerDashboard({ user, onBack }: { user: User; onBack: 
   async function uploadPhotos(listingId: string) {
     if (!supabase || photos.length === 0) return;
     const uploadedPaths: string[] = [];
+    const quarantinePaths: string[] = [];
     try {
       for (let index = 0; index < photos.length; index += 1) {
         const file = photos[index];
         const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
         const path = `${user.id}/${listingId}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
+        const { error: quarantineError } = await supabase.storage.from("listing-image-quarantine").upload(path, file, {
           contentType: file.type, cacheControl: "3600", upsert: false
         });
-        if (uploadError) throw uploadError;
-        uploadedPaths.push(path);
-        const { error: rowError } = await supabase.from("listing_images").insert({
-          listing_id: listingId, owner_id: user.id, storage_path: path, position: existingPhotoCount + index
+        if (quarantineError) throw quarantineError;
+        quarantinePaths.push(path);
+
+        const { data, error: validationError } = await supabase.functions.invoke("validate-listing-image", {
+          body: { listingId, quarantinePath: path, position: existingPhotoCount + index }
         });
-        if (rowError) throw rowError;
+        const result = data as { success?: boolean; error?: string } | null;
+        if (validationError || !result?.success) {
+          throw new Error(result?.error || "Impossible de vérifier cette photo. Réessayez avec une autre image.");
+        }
+        uploadedPaths.push(path);
+        quarantinePaths.splice(quarantinePaths.indexOf(path), 1);
       }
     } catch (cause) {
       if (uploadedPaths.length) {
         await supabase.from("listing_images").delete().in("storage_path", uploadedPaths);
         await supabase.storage.from("listing-images").remove(uploadedPaths);
       }
+      if (quarantinePaths.length) await supabase.storage.from("listing-image-quarantine").remove(quarantinePaths);
       throw cause;
     }
   }
