@@ -74,6 +74,9 @@ Deno.serve(async (request) => {
     if (!info || info.width < 1 || info.height < 1 || info.width * info.height > MAX_PIXELS) {
       return respond({ error: "Dimensions de photo non autorisées (maximum 25 mégapixels)." }, 422);
     }
+    if (info.frameCount !== 1) {
+      return respond({ error: "Les images animées ne sont pas acceptées. Envoyez une photo fixe." }, 415);
+    }
     const decoded = await Image.decode(bytes);
     if (decoded.width !== info.width || decoded.height !== info.height) {
       return respond({ error: "La photo est endommagée ou invalide." }, 422);
