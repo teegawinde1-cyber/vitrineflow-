@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardList, Clock3, LoaderCircle, RefreshCw, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardList, Clock3, LoaderCircle, MessageCircle, RefreshCw, Save } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type SellerOrder = {
   id: string;
   listing_id: string;
+  buyer_id: string | null;
+  buyer_name: string | null;
+  buyer_phone: string | null;
   amount_xof: number;
   status: "pending" | "accepted" | "paid" | "cancelled" | "refunded";
   created_at: string;
@@ -33,20 +36,48 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
     setError("");
     const { data, error: queryError } = await supabase
       .from("orders")
-      .select("id,listing_id,amount_xof,status,created_at,listings(title)")
+      .select("id,listing_id,buyer_id,amount_xof,status,created_at,listings(title)")
       .eq("seller_id", sellerId)
       .order("created_at", { ascending: false });
     const { data: profile, error: profileError } = await supabase.from("profiles").select("phone").eq("id", sellerId).maybeSingle();
     if (!profileError) { setWhatsappPhone(profile?.phone ?? ""); setPhoneDraft(profile?.phone ?? ""); }
     if (queryError) {
-      setError("Impossible de charger les commandes reçues.");
+      console.error("[VitrineFlow] Erreur de chargement des commandes :", queryError);
+      setError("Impossible de charger les commandes reçues. Actualisez la page.");
     } else {
-      setOrders((data ?? []).map(row => ({
-        ...row,
-        amount_xof: Number(row.amount_xof),
-        status: row.status as SellerOrder["status"],
-        listings: Array.isArray(row.listings) ? row.listings[0] ?? null : row.listings
-      })) as SellerOrder[]);
+      const baseOrders = data ?? [];
+      const guestOrderIds = baseOrders.filter(row => row.buyer_id === null).map(row => row.id);
+      let buyerDetails = new Map<string, { buyer_name: string | null; buyer_phone: string | null }>();
+
+      // Fetch guest contact details separately so a problem with the listing relation
+      // cannot prevent the seller panel from retrieving the buyer's private details.
+      if (guestOrderIds.length > 0) {
+        const { data: details, error: detailsError } = await supabase
+          .from("orders")
+          .select("id,buyer_name,buyer_phone")
+          .in("id", guestOrderIds);
+        if (detailsError) {
+          console.error("[VitrineFlow] Erreur de récupération des coordonnées acheteur :", detailsError);
+          setError("Les commandes sont chargées, mais les coordonnées des acheteurs n'ont pas pu être récupérées. Appuyez sur Actualiser.");
+        } else {
+          buyerDetails = new Map((details ?? []).map(row => [row.id, {
+            buyer_name: row.buyer_name ?? null,
+            buyer_phone: row.buyer_phone ?? null
+          }]));
+        }
+      }
+
+      setOrders(baseOrders.map(row => {
+        const details = buyerDetails.get(row.id);
+        return {
+          ...row,
+          buyer_name: details?.buyer_name ?? null,
+          buyer_phone: details?.buyer_phone ?? null,
+          amount_xof: Number(row.amount_xof),
+          status: row.status as SellerOrder["status"],
+          listings: Array.isArray(row.listings) ? row.listings[0] ?? null : row.listings
+        };
+      }) as SellerOrder[]);
     }
     setLoading(false);
   }, [sellerId]);
@@ -116,6 +147,10 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
         <div className="seller-order-main">
           <div className="seller-item-title"><h3>{order.listings?.title ?? "Annonce indisponible"}</h3><span className={`status-pill ${order.status === "paid" ? "published" : order.status === "pending" ? "draft" : "archived"}`}>{statusLabel[order.status]}</span></div>
           <b>{formatPrice(order.amount_xof)} FCFA</b>
+          {order.buyer_id === null && (order.buyer_name || order.buyer_phone) && <div className="seller-order-note"><b>Acheteur :</b> {order.buyer_name || "Nom non renseigné"}</div>}
+          {order.buyer_id === null && order.buyer_phone && <div className="seller-order-note"><b>WhatsApp :</b> <a href={`https://wa.me/${order.buyer_phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">{order.buyer_phone}</a></div>}
+          {order.buyer_phone && <a className="seller-order-whatsapp" href={`https://wa.me/${order.buyer_phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Bonjour ${order.buyer_name || ""}, je vous contacte au sujet de votre commande « ${order.listings?.title ?? "sur VitrineFlow"} ».`.replace(/Bonjour ,/, "Bonjour,"))}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/> Contacter l’acheteur sur WhatsApp</a>}
+          {order.buyer_id === null && !order.buyer_name && !order.buyer_phone && <div className="seller-order-note"><AlertCircle size={15}/> Coordonnées de l’acheteur non récupérées. Appuyez sur Actualiser.</div>}
           <small>Réf. {order.id.slice(0, 8).toUpperCase()} · {formatDate(order.created_at)}</small>
         </div>
         {order.status === "pending" && <button className="seller-order-accept" type="button" onClick={() => void acceptOrder(order)} disabled={busyId !== null || !whatsappPhone}>{busyId === order.id ? <LoaderCircle className="spin" size={15}/> : <CheckCircle2 size={15}/>} Accepter la commande</button>}
