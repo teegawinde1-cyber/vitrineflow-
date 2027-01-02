@@ -6,7 +6,7 @@ import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import SellerDashboard from "./components/SellerDashboard";
 import CustomerDashboard from "./components/CustomerDashboard";
 
-type Listing = { id: string; owner_id: string; title: string; description: string; price_xof: number; created_at: string; images: string[]; video_url: string | null };
+type Listing = { id: string; owner_id: string; title: string; description: string; price_xof: number; created_at: string; images: string[]; video_url: string | null; seller_name: string | null };
 type AuthMode = "signin" | "signup";
 
 const getAuthRedirectUrl = () => new URL(import.meta.env.BASE_URL, window.location.origin).toString();
@@ -89,6 +89,11 @@ export default function App() {
       else {
         const rows = data ?? [];
         const ids = rows.map(row => row.id);
+        const ownerIds = [...new Set(rows.map(row => row.owner_id))];
+        const { data: sellerProfiles } = ownerIds.length
+          ? await supabase.from("seller_public_profiles").select("id,public_name").in("id", ownerIds)
+          : { data: [] };
+        const sellerNameMap = new Map((sellerProfiles ?? []).map(profile => [profile.id, profile.public_name]));
         let imageMap = new Map<string, string[]>();
         if (ids.length) {
           const { data: imageRows } = await supabase.from("listing_images").select("listing_id,storage_path").in("listing_id", ids).order("position", { ascending: true });
@@ -111,7 +116,8 @@ export default function App() {
         if (!active) return;
         setListings(rows.map(row => ({
           ...row, price_xof: Number(row.price_xof), images: imageMap.get(row.id) ?? [],
-          video_url: videoMap.get(row.id) || null
+          video_url: videoMap.get(row.id) || null,
+          seller_name: sellerNameMap.get(row.owner_id) ?? null
         })) as Listing[]);
       }
       setLoading(false);
@@ -275,9 +281,9 @@ export default function App() {
   return <main>
     <header className="topbar">
       <a className="brand" href={import.meta.env.BASE_URL} aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
+      <button className="theme-toggle" type="button" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Activer le mode sombre" : "Activer le mode clair"} title={theme === "light" ? "Mode sombre" : "Mode clair"}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button>
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
       <div className={user ? "account-actions signed-in" : "account-actions"}>
-        <button className="theme-toggle" type="button" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Activer le mode sombre" : "Activer le mode clair"} title={theme === "light" ? "Mode sombre" : "Mode clair"}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button>
         {user ? <><span className="user-label"><UserRound size={15}/> {(() => { const personal = profile?.display_name || String(user.user_metadata?.display_name || user.email || "Mon compte"); const business = profile?.business_name?.trim(); if (business && profile?.navigation_display === "business") return business; if (business && profile?.navigation_display === "both") return `${business} · ${personal}`; return personal; })()}</span><button className="nav-cta" type="button" onClick={() => setCustomerOpen(true)}>Mes commandes <ShoppingBag size={15}/></button><button className="nav-cta" type="button" onClick={() => setSellerOpen(true)}>Espace vendeur <Store size={15}/></button><button className="nav-cta" type="button" onClick={() => void signOut()}>Quitter <LogOut size={15}/></button></> : <><button className="login-link" type="button" onClick={() => openAuth("signin")}>Connexion</button><button className="nav-cta" type="button" onClick={() => openAuth("signup")}>Créer un compte <ArrowRight size={16}/></button></>}
       </div>
     </header>
@@ -299,7 +305,7 @@ export default function App() {
       <div className="section-heading"><div><span className="eyebrow">À DÉCOUVRIR</span><h2>Les annonces récentes</h2></div><div className="listing-toolbar"><span className="section-note"><Search size={16}/> Explorez les offres locales</span><div className="view-switch" role="group" aria-label="Mode d'affichage des annonces"><button type="button" className={listingView === "grid" ? "active" : ""} onClick={() => setListingView("grid")} aria-label="Afficher les annonces en grille" aria-pressed={listingView === "grid"}><Grid2X2 size={16}/> Grille</button><button type="button" className={listingView === "list" ? "active" : ""} onClick={() => setListingView("list")} aria-label="Afficher les annonces en liste" aria-pressed={listingView === "list"}><List size={17}/> Liste</button></div></div></div>
       {!isSupabaseConfigured && <div className="notice">La connexion à Supabase n'est pas encore configurée. Ajoutez les variables d'environnement pour afficher les annonces.</div>}
       {error && <div className="notice">{error}</div>}
-      {loading ? <div className="listing-grid" role="status" aria-label="Chargement des annonces">{[0, 1, 2].map(n => <div className="skeleton" key={n}/>)}</div> : listings.length ? <div className={`listing-grid ${listingView === "list" ? "list-view" : ""}`}>{listings.map(item => <article className="listing" key={item.id}><button type="button" className="listing-icon" onClick={() => setSelected(item)} aria-label={`Voir ${item.title}`}>{item.images[0] ? <img src={item.images[0]} alt={item.title} loading="lazy"/> : <Store size={34}/>}</button><div className="listing-copy"><h3>{item.title}</h3><p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b><button type="button" className="details-link" onClick={() => setSelected(item)}>{item.video_url ? "Voir les détails et la vidéo" : "Voir les détails"}</button>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Commander sans compte"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
+      {loading ? <div className="listing-grid" role="status" aria-label="Chargement des annonces">{[0, 1, 2].map(n => <div className="skeleton" key={n}/>)}</div> : listings.length ? <div className={`listing-grid ${listingView === "list" ? "list-view" : ""}`}>{listings.map(item => <article className="listing" key={item.id}><button type="button" className="listing-icon" onClick={() => setSelected(item)} aria-label={`Voir ${item.title}`}>{item.images[0] ? <img src={item.images[0]} alt={item.title} loading="lazy"/> : <Store size={34}/>}</button><div className="listing-copy"><h3>{item.title}</h3>{item.seller_name && <span className="listing-seller-name">Vendeur : {item.seller_name}</span>}<p>{item.description}</p><b>{new Intl.NumberFormat("fr-FR").format(item.price_xof)} FCFA</b><button type="button" className="details-link" onClick={() => setSelected(item)}>{item.video_url ? "Voir les détails et la vidéo" : "Voir les détails"}</button>{user?.id === item.owner_id ? <span className="own-listing-label">Votre annonce</span> : <button className="order-cta" type="button" onClick={() => void createOrder(item)} disabled={orderingId === item.id || item.price_xof <= 0}>{item.price_xof <= 0 ? "Prix non disponible" : orderingId === item.id ? "Enregistrement…" : user ? "Commander" : "Commander sans compte"} <ArrowRight size={14}/></button>}</div></article>)}</div> : <div className="empty"><ShoppingBag size={30}/><b>Aucune annonce publiée pour le moment</b><span>Les nouvelles offres apparaîtront ici.</span></div>}
     </section>
     <section className="security" id="securite"><ShieldCheck size={30}/><div><h2>La confiance avant tout.</h2><p>Les paiements ne seront confirmés qu'après validation côté serveur par le fournisseur officiel. Une capture d'écran ou un SMS transféré ne suffira jamais.</p></div></section>
     <footer>© {new Date().getFullYear()} VitrineFlow · Burkina Faso <span>Une marketplace pensée pour tous.</span></footer>
@@ -308,6 +314,7 @@ export default function App() {
         <button className="modal-close" type="button" aria-label="Fermer" autoFocus onClick={() => setSelected(null)}><X size={20}/></button>
         <div className="detail-gallery">{selected.images.map((url, index) => <img key={url} src={url} alt={`${selected.title}, photo ${index + 1}`}/>)}</div>
         <h2 id="detail-title">{selected.title}</h2>
+        {selected.seller_name && <p className="listing-seller-name">Vendeur : {selected.seller_name}</p>}
         <b className="detail-price">{new Intl.NumberFormat("fr-FR").format(selected.price_xof)} FCFA</b>
         {selected.video_url && <video className="listing-video" src={selected.video_url} controls preload="metadata" playsInline aria-label={`Vidéo de ${selected.title}`} />}
         <p className="description">{selected.description}</p>
