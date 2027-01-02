@@ -39,3 +39,40 @@ using (
 );
 
 revoke insert on table public.listing_images from authenticated;
+
+
+-- Enforce the six-image cap even when several validation requests run concurrently.
+create or replace function public.enforce_listing_image_count()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  image_count integer;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.listing_id::text, 1));
+
+  select count(*)::integer
+    into image_count
+    from public.listing_images
+   where listing_id = new.listing_id;
+
+  if image_count >= 6 then
+    raise exception 'LISTING_IMAGE_LIMIT_EXCEEDED'
+      using errcode = 'P0001',
+            hint = 'A listing may contain at most 6 images.';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.enforce_listing_image_count() from public, anon, authenticated;
+
+drop trigger if exists listing_images_count_limit on public.listing_images;
+
+create trigger listing_images_count_limit
+before insert on public.listing_images
+for each row
+execute function public.enforce_listing_image_count();
