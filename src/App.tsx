@@ -280,8 +280,7 @@ export default function App() {
 
   return <main>
     <header className="topbar">
-      <a className="brand" href={import.meta.env.BASE_URL} aria-label="VitrineFlow accueil"><span className="brand-mark">V</span> VitrineFlow</a>
-      {user && <span className="user-label header-user-label"><UserRound size={15}/> {(() => { const personal = profile?.display_name || String(user.user_metadata?.display_name || user.email || "Mon compte"); const business = profile?.business_name?.trim(); if (business && profile?.navigation_display === "business") return business; if (business && profile?.navigation_display === "both") return `${business} · ${personal}`; return personal; })()}</span>}
+      <a className="brand" href={import.meta.env.BASE_URL} aria-label={user ? "Accueil VitrineFlow" : "VitrineFlow accueil"}><span className="brand-mark">V</span> {user ? (() => { const personal = profile?.display_name || String(user.user_metadata?.display_name || user.email || "Mon compte"); const business = profile?.business_name?.trim(); if (business && profile?.navigation_display === "business") return business; if (business && profile?.navigation_display === "both") return `${business} · ${personal}`; return personal; })() : "VitrineFlow"}</a>
       <button className="theme-toggle" type="button" onClick={() => setTheme(current => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Activer le mode sombre" : "Activer le mode clair"} title={theme === "light" ? "Mode sombre" : "Mode clair"}>{theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}</button>
       <nav><a href="#annonces">Explorer</a><a href="#securite">Sécurité</a></nav>
       <div className={user ? "account-actions signed-in" : "account-actions"}>
