@@ -56,24 +56,29 @@ export default function CustomerDashboard({ user, onBack }: { user: User; onBack
     setBusyId(order.id);
     setError("");
     setMessage("");
-    const { data, error: updateError } = await supabase
-      .from("orders")
-      .update({ status: "cancelled", updated_at: new Date().toISOString() })
-      .eq("id", order.id)
-      .eq("buyer_id", user.id)
-      .eq("status", "pending")
-      .select("id")
-      .maybeSingle();
+    try {
+      const { data, error: updateError } = await supabase
+        .from("orders")
+        .update({ status: "cancelled", updated_at: new Date().toISOString() })
+        .eq("id", order.id)
+        .eq("buyer_id", user.id)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle();
 
-    if (updateError) {
-      setError("Impossible d'annuler cette commande. Réessayez ou actualisez la page.");
-    } else if (!data) {
-      setError("Cette commande n'est plus en attente. Actualisez la page pour voir son statut.");
-    } else {
-      setOrders(current => current.map(item => item.id === order.id ? { ...item, status: "cancelled" } : item));
-      setMessage("Votre commande a bien été annulée.");
+      if (updateError) {
+        setError("Impossible d'annuler cette commande. Vérifiez votre connexion, puis réessayez.");
+      } else if (!data) {
+        setError("Cette commande n'est plus en attente. Actualisez la page pour voir son statut.");
+      } else {
+        setOrders(current => current.map(item => item.id === order.id ? { ...item, status: "cancelled" } : item));
+        setMessage("Votre commande a bien été annulée.");
+      }
+    } catch {
+      setError("La connexion a été interrompue. Le statut de la commande n'a pas pu être vérifié. Actualisez la page avant de réessayer.");
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
   }
 
   const statusLabel: Record<CustomerOrder["status"], string> = {
