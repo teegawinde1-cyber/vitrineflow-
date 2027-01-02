@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardList, Clock3, LoaderCircle, RefreshCw, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardList, Clock3, LoaderCircle, MessageCircle, RefreshCw, Save } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type SellerOrder = {
@@ -149,6 +149,7 @@ export default function SellerOrdersPanel({ sellerId }: { sellerId: string }) {
           <b>{formatPrice(order.amount_xof)} FCFA</b>
           {order.buyer_id === null && (order.buyer_name || order.buyer_phone) && <div className="seller-order-note"><b>Acheteur :</b> {order.buyer_name || "Nom non renseigné"}</div>}
           {order.buyer_id === null && order.buyer_phone && <div className="seller-order-note"><b>WhatsApp :</b> <a href={`https://wa.me/${order.buyer_phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">{order.buyer_phone}</a></div>}
+          {order.buyer_phone && <a className="seller-order-whatsapp" href={`https://wa.me/${order.buyer_phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Bonjour ${order.buyer_name || ""}, je vous contacte au sujet de votre commande « ${order.listings?.title ?? "sur VitrineFlow"} ».`.replace(/Bonjour ,/, "Bonjour,"))}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/> Contacter l’acheteur sur WhatsApp</a>}
           {order.buyer_id === null && !order.buyer_name && !order.buyer_phone && <div className="seller-order-note"><AlertCircle size={15}/> Coordonnées de l’acheteur non récupérées. Appuyez sur Actualiser.</div>}
           <small>Réf. {order.id.slice(0, 8).toUpperCase()} · {formatDate(order.created_at)}</small>
         </div>
