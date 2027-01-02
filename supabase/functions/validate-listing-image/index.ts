@@ -77,13 +77,24 @@ Deno.serve(async (request) => {
     if (info.frameCount !== 1) {
       return respond({ error: "Les images animées ne sont pas acceptées. Envoyez une photo fixe." }, 415);
     }
-    const decoded = await Image.decode(bytes);
+    const decoded = await Image.decode(bytes, { maxPixels: MAX_PIXELS });
     if (decoded.width !== info.width || decoded.height !== info.height) {
       return respond({ error: "La photo est endommagée ou invalide." }, 422);
     }
 
-    const { error: uploadError } = await admin.storage.from("listing-images").upload(quarantinePath, file, {
-      contentType: extension === "jpg" ? "image/jpeg" : extension === "png" ? "image/png" : "image/webp",
+    // Re-encode decoded pixels to remove untrusted metadata and trailing/polyglot payloads.
+    const normalizedBytes = extension === "jpg"
+      ? await decoded.encodeJPEG({ quality: 90 })
+      : extension === "png"
+        ? await decoded.encodePNG()
+        : await decoded.encodeWebP({ quality: 90 });
+    if (normalizedBytes.byteLength === 0 || normalizedBytes.byteLength > MAX_BYTES) {
+      return respond({ error: "La photo traitée dépasse la limite de 5 Mo." }, 413);
+    }
+
+    const contentType = extension === "jpg" ? "image/jpeg" : extension === "png" ? "image/png" : "image/webp";
+    const { error: uploadError } = await admin.storage.from("listing-images").upload(quarantinePath, normalizedBytes, {
+      contentType,
       cacheControl: "3600",
       upsert: false,
     });
