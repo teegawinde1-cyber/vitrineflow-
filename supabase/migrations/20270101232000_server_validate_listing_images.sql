@@ -22,7 +22,7 @@ with check (
     where l.id::text = (storage.foldername(name))[2]
       and l.owner_id = (select auth.uid())
   )
-  and (storage.filename(name)) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$'
+  and (storage.filename(name)) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$'
 );
 
 create policy listing_image_quarantine_delete_own_listing
