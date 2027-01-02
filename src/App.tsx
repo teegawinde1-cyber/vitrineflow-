@@ -108,6 +108,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const readGuestCancelLink = () => {
+      const match = window.location.hash.match(/^#annuler-commande=([0-9a-f-]{36})\\.([a-f0-9]{64})$/i);
+      if (match) setCancelOrderRequest({ orderId: match[1], token: match[2] });
+    };
+    readGuestCancelLink();
+    window.addEventListener("hashchange", readGuestCancelLink);
+    return () => window.removeEventListener("hashchange", readGuestCancelLink);
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setAuthOpen(false); setSelected(null); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -183,6 +193,7 @@ export default function App() {
       return;
     }
     setGuestError("");
+    setGuestCancelLink("");
     setGuestName("");
     setGuestPhone("");
     setGuestOrderItem(item);
@@ -220,7 +231,8 @@ export default function App() {
     if (invokeError || !result?.success) {
       setCancelMessage(result?.error || "Impossible d'annuler cette commande. Le lien peut être expiré ou la commande déjà acceptée.");
     } else {
-      setCancelMessage("Votre commande a bien été annulée.");
+      setOrderMessage("Votre commande sans compte a bien été annulée.");
+      setCancelMessage("");
       setCancelOrderRequest(null);
       window.location.hash = "";
     }
