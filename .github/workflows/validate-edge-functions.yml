@@ -6,7 +6,8 @@ on:
     paths:
       - "supabase/functions/validate-listing-video/**"
       - "supabase/functions/validate-listing-image/**"
-      - "supabase/functions/cleanup-listing-video-quarantine/**"\n      - "supabase/functions/guest-orders/**"
+      - "supabase/functions/cleanup-listing-video-quarantine/**"
+      - "supabase/functions/guest-orders/**"
       - "supabase/migrations/**"
       - ".github/workflows/validate-edge-functions.yml"
   pull_request:
@@ -15,6 +16,8 @@ on:
       - "supabase/functions/validate-listing-video/**"
       - "supabase/functions/validate-listing-image/**"
       - "supabase/functions/cleanup-listing-video-quarantine/**"
+      - "supabase/functions/guest-orders/**"
+      - "supabase/migrations/**"
       - ".github/workflows/validate-edge-functions.yml"
 
 permissions:
@@ -34,3 +37,5 @@ jobs:
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/validate-listing-image/index.ts
       - name: Type-check quarantine cleanup function
         run: deno check --no-lock --node-modules-dir=auto supabase/functions/cleanup-listing-video-quarantine/index.ts
+      - name: Type-check guest orders function
+        run: deno check --no-lock --node-modules-dir=auto supabase/functions/guest-orders/index.ts
