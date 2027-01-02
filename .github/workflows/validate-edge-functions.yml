@@ -6,7 +6,7 @@ on:
     paths:
       - "supabase/functions/validate-listing-video/**"
       - "supabase/functions/validate-listing-image/**"
-      - "supabase/functions/cleanup-listing-video-quarantine/**"
+      - "supabase/functions/cleanup-listing-video-quarantine/**"\n      - "supabase/functions/guest-orders/**"
       - "supabase/migrations/**"
       - ".github/workflows/validate-edge-functions.yml"
   pull_request:
